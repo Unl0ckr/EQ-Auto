@@ -264,3 +264,28 @@ def test_tone_sliders_follow_the_selected_app(setup):
     assert "Spotify" in page.tone_title.text()
     page._select("valorant.exe", manual=True)
     assert page.tone_sliders["treble"].value() == -4
+
+
+def test_footstep_switch_sets_engine_flag(setup):
+    win, engine, *_ = setup
+    win.apps_page.boost_toggle.setChecked(True)
+    assert engine.boost is True
+
+
+def test_pin_combo_sets_and_clears_pinned_profile(setup):
+    win, engine, *_ = setup
+    win.apps_page.pin_combo.setCurrentText("Film")
+    assert engine.pinned_profile == "Film"
+    win.apps_page.apply_status(engine.tick())
+    assert "Festgehalten" in win.apps_page.status_label.text()
+    win.apps_page.pin_combo.setCurrentText("Automatisch")
+    assert engine.pinned_profile is None
+
+
+def test_boost_hotkey_toggles_and_announces(setup):
+    win, engine, *_ = setup
+    win.tray = FakeTray()
+    win._on_boost_hotkey()
+    assert engine.boost is True and "Schritte-Modus an" in win.tray.messages[-1]
+    win._on_boost_hotkey()
+    assert engine.boost is False and "Schritte-Modus aus" in win.tray.messages[-1]

@@ -9,6 +9,9 @@ TEMPLATES: dict[str, list[Band]] = {
 }
 
 
+# Schritte-Modus: hebt den Mittenbereich, in dem Schritte und Stimmen liegen (zusaetzlich zum Profil).
+FOOTSTEPS = [Band("PK", 2000, 3.0, 1.0), Band("PK", 3500, 3.0, 1.2)]
+
 # Klangregler pro App: Art, Frequenz und Q der drei Baender (Bass, Mitten, Hoehen).
 TONE = (("LSC", 100, 0.7), ("PK", 1000, 0.8), ("HSC", 8000, 0.7))
 

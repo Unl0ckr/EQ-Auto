@@ -39,9 +39,11 @@ class SettingsPage(QWidget):
         store: Store,
         apply_hotkey: Callable[[str], bool],
         apply_autostart: Callable[[bool], None],
+        apply_boost_hotkey: Callable[[str], bool] = lambda text: True,
     ):
         super().__init__()
         self.store, self._apply_hotkey, self._apply_autostart = store, apply_hotkey, apply_autostart
+        self._apply_boost_hotkey = apply_boost_hotkey
         s = store.settings
         title = QLabel("Einstellungen")
         title.setObjectName("title")
@@ -55,7 +57,16 @@ class SettingsPage(QWidget):
         row = QHBoxLayout()
         row.addWidget(self.hotkey, 1)
         row.addWidget(apply)
+        hotkey_layout.addWidget(QLabel("Auto-EQ an/aus"))
         hotkey_layout.addLayout(row)
+        self.boost_hotkey = QLineEdit(s.boost_hotkey)
+        boost_apply = QPushButton("Übernehmen")
+        boost_apply.clicked.connect(self._set_boost_hotkey)
+        boost_row = QHBoxLayout()
+        boost_row.addWidget(self.boost_hotkey, 1)
+        boost_row.addWidget(boost_apply)
+        hotkey_layout.addWidget(QLabel("Schritte-Modus an/aus"))
+        hotkey_layout.addLayout(boost_row)
         hotkey_layout.addWidget(self.hotkey_hint)
 
         switch_card, switch_layout = _card(
@@ -108,6 +119,15 @@ class SettingsPage(QWidget):
             self.store.settings.hotkey = text
             self.store.save()
             self.hotkey_hint.setText(f"Hotkey aktiv: {text}")
+        else:
+            self.hotkey_hint.setText("Diese Kombination ist ungültig oder schon belegt.")
+
+    def _set_boost_hotkey(self) -> None:
+        text = self.boost_hotkey.text().strip()
+        if self._apply_boost_hotkey(text):
+            self.store.settings.boost_hotkey = text
+            self.store.save()
+            self.hotkey_hint.setText(f"Schritte-Hotkey aktiv: {text}")
         else:
             self.hotkey_hint.setText("Diese Kombination ist ungültig oder schon belegt.")
 

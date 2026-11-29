@@ -270,9 +270,18 @@ class AppsPage(QWidget):
             self.tone_sliders[key], self.tone_values[key] = slider, value
             for widget in (name, slider, value):
                 tone_row.addWidget(widget)
-        self.correction_toggle = Switch("Korrektur an (Vorher/Nachher)")
+        self.correction_toggle = Switch("Korrektur an")
+        self.correction_toggle.setToolTip("Vorher/Nachher-Vergleich: Korrektur und Profil ein- und ausschalten")
         self.correction_toggle.setChecked(not engine.bypass)
         self.correction_toggle.toggled.connect(lambda on: setattr(self.engine, "bypass", not on))
+        self.boost_toggle = Switch("Schritte-Modus")
+        self.boost_toggle.setToolTip("Hebt die Mitten an, in denen Schritte und Stimmen liegen")
+        self.boost_toggle.setChecked(engine.boost)
+        self.boost_toggle.toggled.connect(lambda on: setattr(self.engine, "boost", on))
+        pin_label = QLabel("Profil")
+        pin_label.setObjectName("muted")
+        self.pin_combo = QComboBox()
+        self.pin_combo.setToolTip("Automatisch wechseln oder ein Profil festhalten")
         self.curve_source = QLabel("")
         self.curve_source.setObjectName("muted")
         self.hotkey_label = QLabel("")
@@ -282,7 +291,11 @@ class AppsPage(QWidget):
         notes.addWidget(self.curve_source, 0, Qt.AlignRight)
         notes.addWidget(self.hotkey_label, 0, Qt.AlignRight)
         hero_foot = QHBoxLayout()
+        hero_foot.setSpacing(16)
         hero_foot.addWidget(self.correction_toggle)
+        hero_foot.addWidget(self.boost_toggle)
+        hero_foot.addWidget(pin_label)
+        hero_foot.addWidget(self.pin_combo)
         hero_foot.addStretch()
         hero_foot.addLayout(notes)
         hero = QFrame()
@@ -361,6 +374,8 @@ class AppsPage(QWidget):
         self._show_volume()
         self.volume_slider.valueChanged.connect(self._volume_changed)
 
+        self._fill_pin()
+        self.pin_combo.currentTextChanged.connect(self._pin_changed)
         root = QVBoxLayout(self)
         root.setContentsMargins(28, 24, 28, 20)
         root.setSpacing(14)
@@ -371,7 +386,20 @@ class AppsPage(QWidget):
         self.rebuild()
 
     # --- Liste -----------------------------------------------------------
+    def _fill_pin(self) -> None:
+        self.pin_combo.blockSignals(True)
+        self.pin_combo.clear()
+        self.pin_combo.addItems(["Automatisch", *self.store.profiles])
+        self.pin_combo.setCurrentText(self.engine.pinned_profile or "Automatisch")
+        self.pin_combo.blockSignals(False)
+
+    def _pin_changed(self, text: str) -> None:
+        self.engine.pinned_profile = None if text == "Automatisch" else text
+        if self._status:
+            self.apply_status(self._status)
+
     def rebuild(self) -> None:
+        self._fill_pin()
         for row in self.rows.values():
             row.setParent(None)
             row.deleteLater()
@@ -480,6 +508,8 @@ class AppsPage(QWidget):
             row.set_live(exe == status.active_app)
         if not self.engine.enabled:
             text = "Pausiert"
+        elif self.engine.pinned_profile:
+            text = f"Festgehalten: {status.profile}"
         elif status.active_app:
             text = f"{display_name(status.active_app)} → {status.profile}"
         else:
@@ -509,7 +539,8 @@ class AppsPage(QWidget):
             self.curve_title.setText(f"Vorschau: {display_name(rule.exe)} ({profile})")
         headphone = self.store.headphones[self.store.active_headphone]["name"]
         self.curve_source.setText(f"Korrektur: {headphone} · {SOURCE_TEXT[self.engine.correction_source]}")
-        self.hotkey_label.setText(f"Hotkey {self.store.settings.hotkey} schaltet Auto-EQ an und aus")
+        s = self.store.settings
+        self.hotkey_label.setText(f"Hotkeys: {s.hotkey} (Auto-EQ) · {s.boost_hotkey} (Schritte)")
         self.curve.set_bands(bands if self.engine.enabled else [])
 
     # --- Lautstaerke -------------------------------------------------------

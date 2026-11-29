@@ -8,7 +8,7 @@ from eq_auto.apo import compute_preamp, ensure_include, level_db, render_config,
 MATCH_FLOOR_DB = -6.0
 from eq_auto.detector import Switcher, pick_rule, sounding_apps
 from eq_auto.models import Band
-from eq_auto.profiles import compose
+from eq_auto.profiles import FOOTSTEPS, compose
 from eq_auto.store import Store
 
 
@@ -37,6 +37,8 @@ class Engine:
         self.clock = clock
         self.enabled = True
         self.bypass = False
+        self.boost = False  # Schritte-Modus
+        self.pinned_profile: str | None = None  # festgehaltenes Profil, None = automatisch
         self.sounding: dict[str, float] = {}
         self._correction: list[Band] = []
         self._levels: dict[tuple, float] = {}
@@ -97,12 +99,14 @@ class Engine:
         self.sounding = self.detect()
         current = self._switcher.update(pick_rule(self.sounding, self.store.rules, settings.default_profile))
         exe, profile = current if current else ("*", settings.default_profile)
+        if self.pinned_profile:
+            profile = self.pinned_profile
         bands = []
         if self.enabled:
             bands = compose(
                 self._correction,
                 self.store.profiles.get(profile, []),
-                self.store.adjust.get(exe, []),
+                self.store.adjust.get(exe, []) + (FOOTSTEPS if self.boost else []),
                 self.bypass,
             )
         # Die Lautstaerke-Anpassung gilt nur, solange der EQ wirkt (aus/Vergleich = flach, 0 dB).

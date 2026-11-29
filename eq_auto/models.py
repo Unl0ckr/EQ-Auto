@@ -21,6 +21,7 @@ class AppRule:
 @dataclass
 class Settings:
     hotkey: str = "Ctrl+Alt+E"
+    boost_hotkey: str = "Ctrl+Alt+F"  # Schritte-Modus an/aus
     default_profile: str = "Neutral"
     stable_seconds: float = 3.0
     autostart: bool = False

@@ -146,3 +146,27 @@ def test_level_matching_can_be_switched_off(tmp_path):
     eng.tick()
     text = (apo / "eq-auto.txt").read_text()
     assert float(text.splitlines()[0].split()[1]) == round(compute_preamp(parse_parametric(text)), 1)
+
+
+def test_footstep_mode_adds_mid_bands(tmp_path):
+    eng, apo = make(tmp_path)
+    eng.boost = True
+    eng.tick()
+    text = (apo / "eq-auto.txt").read_text()
+    assert "Fc 2000 Hz Gain 3.0" in text and "Fc 3500 Hz Gain 3.0" in text
+
+
+def test_footstep_mode_is_off_with_bypass(tmp_path):
+    eng, apo = make(tmp_path)
+    eng.boost, eng.bypass = True, True
+    eng.tick()
+    assert "Filter" not in (apo / "eq-auto.txt").read_text()
+
+
+def test_pinned_profile_overrides_detection(tmp_path):
+    eng, apo = make(tmp_path)  # Valorant tönt, Regel: Shooter
+    eng.pinned_profile = "Musik"
+    status = eng.tick()
+    text = (apo / "eq-auto.txt").read_text()
+    assert status.profile == "Musik"
+    assert "Fc 8000 Hz Gain 1.5" in text and "Fc 3000 Hz Gain 2.0" not in text

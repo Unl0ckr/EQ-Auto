@@ -64,6 +64,7 @@ def autostart_command() -> str:
 
 class MainWindow(QMainWindow):
     hotkey_pressed = Signal()
+    boost_pressed = Signal()
 
     def __init__(self, engine: Engine, store: Store, *, live: bool = True, cache_dir: Path | None = None):
         super().__init__()
@@ -75,6 +76,7 @@ class MainWindow(QMainWindow):
         self._quitting = False
         self.tray: QSystemTrayIcon | None = None
         self.listener: HotkeyListener | None = None
+        self.boost_listener: HotkeyListener | None = None
 
         self.banner = QLabel("")
         self.banner.setObjectName("banner")
@@ -84,7 +86,9 @@ class MainWindow(QMainWindow):
         self.apps_page = AppsPage(engine, store)
         self.headphone_page = HeadphonePage(engine, store, cache_dir or Path(os.environ.get("APPDATA", ".")) / "EQ-Auto" / "cache")
         self.profiles_page = ProfilesPage(store)
-        self.settings_page = SettingsPage(store, self._apply_hotkey, self._apply_autostart)
+        self.settings_page = SettingsPage(
+            store, self._apply_hotkey, self._apply_autostart, self._apply_boost_hotkey
+        )
         self.profiles_page.changed.connect(self._profiles_changed)
         self.headphone_page.loaded.connect(lambda *_: self.apps_page._update_curve())
 
@@ -141,6 +145,9 @@ class MainWindow(QMainWindow):
         self.hotkey_pressed.connect(self._on_hotkey)
         if not self._apply_hotkey(self.store.settings.hotkey):
             self.settings_page.hotkey_hint.setText("Der gespeicherte Hotkey ist belegt. Bitte einen anderen wählen.")
+        self.boost_listener = HotkeyListener(self.boost_pressed.emit)
+        self.boost_pressed.connect(self._on_boost_hotkey)
+        self._apply_boost_hotkey(self.store.settings.boost_hotkey)
         self._setup_tray()
         self.headphone_page.reload()
         self.timer.start(500)
@@ -154,12 +161,22 @@ class MainWindow(QMainWindow):
         toggle.setChecked(self.engine.enabled)
         toggle.triggered.connect(self.apps_page.enable_toggle.setChecked)
         self.apps_page.enable_toggle.toggled.connect(toggle.setChecked)
+        boost = QAction("Schritte-Modus", menu, checkable=True)
+        boost.setChecked(self.engine.boost)
+        boost.triggered.connect(self.apps_page.boost_toggle.setChecked)
+        self.apps_page.boost_toggle.toggled.connect(boost.setChecked)
+        self.pin_menu = QMenu("Profil festhalten", menu)
+        self.pin_menu.aboutToShow.connect(self._fill_pin_menu)
         show = QAction("Fenster öffnen", menu)
         show.triggered.connect(self.show_window)
         quit_action = QAction("Beenden", menu)
         quit_action.triggered.connect(self.quit)
-        for action in (toggle, show, quit_action):
-            menu.addAction(action)
+        menu.addAction(toggle)
+        menu.addAction(boost)
+        menu.addMenu(self.pin_menu)
+        menu.addSeparator()
+        menu.addAction(show)
+        menu.addAction(quit_action)
         self.tray.setContextMenu(menu)
         self.tray.activated.connect(lambda reason: self.show_window() if reason == QSystemTrayIcon.DoubleClick else None)
         self.tray.show()
@@ -167,6 +184,19 @@ class MainWindow(QMainWindow):
     def _on_hotkey(self) -> None:
         self.apps_page.enable_toggle.toggle()
         self._announce("Auto-EQ an" if self.engine.enabled else "Auto-EQ aus")
+
+    def _on_boost_hotkey(self) -> None:
+        self.apps_page.boost_toggle.toggle()
+        self._announce("Schritte-Modus an" if self.engine.boost else "Schritte-Modus aus")
+
+    def _fill_pin_menu(self) -> None:
+        self.pin_menu.clear()
+        current = self.engine.pinned_profile or "Automatisch"
+        for name in ("Automatisch", *self.store.profiles):
+            action = self.pin_menu.addAction(name)
+            action.setCheckable(True)
+            action.setChecked(name == current)
+            action.triggered.connect(lambda _checked, n=name: self.apps_page.pin_combo.setCurrentText(n))
 
     def _announce(self, text: str) -> None:
         if self.tray:  # ohne Ton: ein Ton ginge selbst durch den EQ
@@ -177,6 +207,14 @@ class MainWindow(QMainWindow):
             return True
         try:
             return self.listener.start(text)
+        except ValueError:
+            return False
+
+    def _apply_boost_hotkey(self, text: str) -> bool:
+        if self.boost_listener is None:
+            return True
+        try:
+            return self.boost_listener.start(text)
         except ValueError:
             return False
 
@@ -210,8 +248,9 @@ class MainWindow(QMainWindow):
         self._quitting = True
         self.engine.shutdown()
         getattr(self.engine.detect, "stop", lambda: None)()
-        if self.listener:
-            self.listener.stop()
+        for listener in (self.listener, self.boost_listener):
+            if listener:
+                listener.stop()
         if self.tray:
             self.tray.hide()
         QApplication.quit()
