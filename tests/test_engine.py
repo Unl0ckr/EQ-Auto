@@ -170,3 +170,10 @@ def test_pinned_profile_overrides_detection(tmp_path):
     text = (apo / "eq-auto.txt").read_text()
     assert status.profile == "Musik"
     assert "Fc 8000 Hz Gain 1.5" in text and "Fc 3000 Hz Gain 2.0" not in text
+
+
+def test_status_carries_device_warning(tmp_path):
+    eng, _ = make(tmp_path)
+    assert eng.tick().warning is None
+    eng.device_check = lambda: "Der EQ wirkt auf diesem Gerät nicht."
+    assert eng.tick().warning == "Der EQ wirkt auf diesem Gerät nicht."

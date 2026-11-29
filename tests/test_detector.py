@@ -109,3 +109,13 @@ def test_background_detector_survives_errors():
         assert wait_for(lambda: det() == {"b.exe": 0.3})
     finally:
         det.stop()
+
+
+def test_background_detector_reports_device_warning():
+    det = BackgroundDetector(lambda: {}, interval=0.01, check=lambda: "Gerät", check_interval=0.01)
+    assert det.warning() is None
+    det.start()
+    try:
+        assert wait_for(lambda: det.warning() == "Gerät")
+    finally:
+        det.stop()

@@ -23,10 +23,12 @@ from eq_auto.apo import apo_config_dir
 from eq_auto.autostart import set_autostart
 from eq_auto.detector import BackgroundDetector
 from eq_auto.engine import Engine, Status
+from eq_auto.health import apo_device_guids, default_output, device_warning, run_checks
 from eq_auto.hotkey import HotkeyListener
 from eq_auto.store import Store
 from eq_auto.ui import theme
 from eq_auto.ui.apps_page import AppsPage
+from eq_auto.ui.check_page import CheckPage
 from eq_auto.ui.headphone_page import HeadphonePage
 from eq_auto.ui.instance import InstanceGuard
 from eq_auto.ui.profiles_page import ProfilesPage
@@ -77,6 +79,7 @@ class MainWindow(QMainWindow):
         self.tray: QSystemTrayIcon | None = None
         self.listener: HotkeyListener | None = None
         self.boost_listener: HotkeyListener | None = None
+        self._hotkeys_ok = True
 
         self.banner = QLabel("")
         self.banner.setObjectName("banner")
@@ -89,6 +92,7 @@ class MainWindow(QMainWindow):
         self.settings_page = SettingsPage(
             store, self._apply_hotkey, self._apply_autostart, self._apply_boost_hotkey
         )
+        self.check_page = CheckPage(self._run_checks)
         self.profiles_page.changed.connect(self._profiles_changed)
         self.headphone_page.loaded.connect(lambda *_: self.apps_page._update_curve())
 
@@ -106,7 +110,8 @@ class MainWindow(QMainWindow):
         group = QButtonGroup(self)
         for index, (label, page) in enumerate(
             (("Apps", self.apps_page), ("Kopfhörer", self.headphone_page),
-             ("Profile", self.profiles_page), ("Einstellungen", self.settings_page))
+             ("Profile", self.profiles_page), ("Einstellungen", self.settings_page),
+             ("Prüfung", self.check_page))
         ):
             stack.addWidget(page)
             button = QPushButton(label)
@@ -117,6 +122,7 @@ class MainWindow(QMainWindow):
             group.addButton(button, index)
             side.addWidget(button)
         group.idClicked.connect(stack.setCurrentIndex)
+        stack.currentChanged.connect(lambda i: self.check_page.refresh() if stack.widget(i) is self.check_page else None)
         side.addStretch()
         sidebar = QFrame()
         sidebar.setObjectName("sidebar")
@@ -143,11 +149,13 @@ class MainWindow(QMainWindow):
     def _start_live(self) -> None:
         self.listener = HotkeyListener(self.hotkey_pressed.emit)
         self.hotkey_pressed.connect(self._on_hotkey)
-        if not self._apply_hotkey(self.store.settings.hotkey):
+        main_ok = self._apply_hotkey(self.store.settings.hotkey)
+        if not main_ok:
             self.settings_page.hotkey_hint.setText("Der gespeicherte Hotkey ist belegt. Bitte einen anderen wählen.")
         self.boost_listener = HotkeyListener(self.boost_pressed.emit)
         self.boost_pressed.connect(self._on_boost_hotkey)
-        self._apply_boost_hotkey(self.store.settings.boost_hotkey)
+        boost_ok = self._apply_boost_hotkey(self.store.settings.boost_hotkey)
+        self._hotkeys_ok = main_ok and boost_ok
         self._setup_tray()
         self.headphone_page.reload()
         self.timer.start(500)
@@ -221,6 +229,10 @@ class MainWindow(QMainWindow):
     def _apply_autostart(self, on: bool) -> None:
         set_autostart(on, autostart_command())
 
+    def _run_checks(self):
+        return run_checks(self.engine.apo_dir, default_output(), apo_device_guids(),
+                          self.engine.correction_source, self._hotkeys_ok)
+
     def _profiles_changed(self) -> None:
         self.apps_page.rebuild()
         self.settings_page.refresh_profiles()
@@ -233,8 +245,11 @@ class MainWindow(QMainWindow):
         self.apply_status(status)
 
     def apply_status(self, status: Status) -> None:
-        self.banner.setText(status.error or "")
-        self.banner.setVisible(bool(status.error))
+        self.banner.setText(status.error or status.warning or "")
+        self.banner.setVisible(bool(status.error or status.warning))
+        self.banner.setProperty("kind", "error" if status.error else "warn")
+        self.banner.style().unpolish(self.banner)
+        self.banner.style().polish(self.banner)
         self.apps_page.apply_status(status)
         if self.tray:
             self.tray.setToolTip(f"EQ-Auto · {self.apps_page.status_label.text()}")
@@ -274,9 +289,9 @@ def main() -> int:
     appdata = Path(os.environ.get("APPDATA", str(Path.home()))) / "EQ-Auto"
     store = Store(appdata / "config.json")
     store.load()
-    detector = BackgroundDetector()
+    detector = BackgroundDetector(check=lambda: device_warning(default_output(), apo_device_guids()))
     detector.start()
-    engine = Engine(store, apo_dir(), detect=detector)
+    engine = Engine(store, apo_dir(), detect=detector, device_check=detector.warning)
     window = MainWindow(engine, store, cache_dir=appdata / "cache")
     guard.activated.connect(window.show_window)
     if "--minimized" not in sys.argv:

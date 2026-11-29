@@ -41,14 +41,19 @@ def exe_path(name: str) -> str | None:
 class BackgroundDetector:
     """Fragt die Audio-Sitzungen in einem eigenen Thread ab; die Oberflaeche liest nur das letzte Ergebnis."""
 
-    def __init__(self, detect=sounding_apps, interval: float = 0.5):
+    def __init__(self, detect=sounding_apps, interval: float = 0.5, check=None, check_interval: float = 5.0):
         self._detect, self._interval = detect, interval
+        self._check, self._check_interval = check, check_interval  # seltene Zusatzpruefung, z. B. Ausgabegeraet
+        self._warning: str | None = None
         self._latest: dict[str, float] = {}
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
 
     def __call__(self) -> dict[str, float]:
         return dict(self._latest)
+
+    def warning(self) -> str | None:
+        return self._warning
 
     def start(self) -> None:
         self._thread = threading.Thread(target=self._run, daemon=True)
@@ -66,11 +71,18 @@ class BackgroundDetector:
             comtypes.CoInitialize()  # COM gilt pro Thread
         except Exception:
             pass
+        last_check = float("-inf")
         while not self._stop.is_set():
             try:
                 self._latest = self._detect()
             except Exception:  # shortcut: bei einem Fehler bleibt das letzte Ergebnis, der naechste Versuch folgt
                 pass
+            if self._check and time.monotonic() - last_check >= self._check_interval:
+                last_check = time.monotonic()
+                try:
+                    self._warning = self._check()
+                except Exception:
+                    pass
             self._stop.wait(self._interval)
 
 

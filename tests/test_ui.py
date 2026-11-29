@@ -8,11 +8,13 @@ from PySide6.QtWidgets import QApplication
 
 from eq_auto.apo import compute_preamp
 from eq_auto.engine import Engine, Status
+from eq_auto.health import Check
 from eq_auto.models import AppRule, Band
 from eq_auto.profiles import TEMPLATES, compose
 from eq_auto.store import Store
 from eq_auto.ui import apps_page as apps_page_module
 from eq_auto.ui.apps_page import suggest_rule
+from eq_auto.ui.check_page import CheckPage
 from eq_auto.ui.headphone_page import HeadphonePage
 from eq_auto.ui.instance import InstanceGuard
 from eq_auto.ui.profiles_page import ProfilesPage
@@ -289,3 +291,20 @@ def test_boost_hotkey_toggles_and_announces(setup):
     assert engine.boost is True and "Schritte-Modus an" in win.tray.messages[-1]
     win._on_boost_hotkey()
     assert engine.boost is False and "Schritte-Modus aus" in win.tray.messages[-1]
+
+
+def test_warning_shows_in_banner_with_warn_style(setup):
+    win = setup[0]
+    win.apply_status(Status(None, None, "none", None, None, "Der Ton läuft über Lautsprecher."))
+    assert not win.banner.isHidden() and "Lautsprecher" in win.banner.text()
+    assert win.banner.property("kind") == "warn"
+    win.apply_status(Status(None, None, "none", "Fehler", None, "Warnung"))
+    assert win.banner.text() == "Fehler" and win.banner.property("kind") == "error"
+
+
+def test_check_page_lists_every_check(qapp):
+    page = CheckPage(lambda: [Check("A", True, "in Ordnung"), Check("B", False, "kaputt")])
+    page.refresh()
+    assert len(page.rows) == 2
+    assert [r.chip.property("state") for r in page.rows] == ["ok", "fail"]
+    assert "kaputt" in page.rows[1].detail.text()

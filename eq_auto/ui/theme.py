@@ -40,13 +40,15 @@ QLabel#logo {{ color: {TEXT}; font-size: 16px; font-weight: 700; }}
 QLabel#live {{ background: rgba(61, 220, 132, 0.14); color: {OK}; font-size: 12px;
   border-radius: 9px; padding: 2px 9px; }}
 QLabel#chip {{ background: {PILL}; color: {ACCENT_SOFT}; font-size: 12px; border-radius: 10px; padding: 3px 10px; }}
-QLabel#chip[state="online"] {{ background: rgba(61, 220, 132, 0.14); color: {OK}; }}
+QLabel#chip[state="online"], QLabel#chip[state="ok"] {{ background: rgba(61, 220, 132, 0.14); color: {OK}; }}
 QLabel#chip[state="cache"] {{ background: rgba(255, 207, 112, 0.14); color: {WARN}; }}
-QLabel#chip[state="none"] {{ background: rgba(255, 180, 180, 0.14); color: {ERR}; }}
+QLabel#chip[state="none"], QLabel#chip[state="fail"] {{ background: rgba(255, 180, 180, 0.14); color: {ERR}; }}
 QLabel#warn {{ color: {WARN}; font-size: 12px; }}
 QLabel#icon {{ background: #1b2d54; color: {ACCENT_SOFT}; border-radius: 9px; font-weight: 600; font-size: 16px; }}
 QLabel#banner {{ background: #3a1620; color: #ffc9c9; border: 1px solid #7a2a3a;
   border-radius: 10px; padding: 10px 14px; font-size: 14px; }}
+
+QLabel#banner[kind="warn"] {{ background: #3a2d12; color: {WARN}; border: 1px solid #7a5f1f; }}
 
 QFrame#sidebar, QFrame#sidebar QWidget {{ background: {SIDEBAR}; }}
 QPushButton#nav {{ background: transparent; color: {MUTED}; text-align: left; padding: 10px 14px;

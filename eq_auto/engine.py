@@ -19,6 +19,7 @@ class Status:
     correction: Literal["online", "cache", "none"]
     error: str | None
     last_change: float | None
+    warning: str | None = None  # Hinweis, z. B. der EQ wirkt auf dem aktuellen Ausgabegeraet nicht
 
 
 def _describe(err: OSError, apo_dir: Path) -> str:
@@ -30,10 +31,12 @@ def _describe(err: OSError, apo_dir: Path) -> str:
 
 
 class Engine:
-    def __init__(self, store: Store, apo_dir: Path, detect=sounding_apps, clock=time.monotonic):
+    def __init__(self, store: Store, apo_dir: Path, detect=sounding_apps, clock=time.monotonic,
+                 device_check=lambda: None):
         self.store = store
         self.apo_dir = Path(apo_dir)
         self.detect = detect
+        self.device_check = device_check
         self.clock = clock
         self.enabled = True
         self.bypass = False
@@ -122,5 +125,6 @@ class Engine:
             else:
                 self._last_text, self._last_change, self._error = text, self.clock(), None
         return Status(
-            exe if exe != "*" else None, profile, self._source, self._error, self._last_change
+            exe if exe != "*" else None, profile, self._source, self._error, self._last_change,
+            self.device_check(),
         )
