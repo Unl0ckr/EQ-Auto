@@ -15,6 +15,7 @@ from eq_auto.store import Store
 from eq_auto.ui import apps_page as apps_page_module
 from eq_auto.ui.apps_page import suggest_rule
 from eq_auto.ui.check_page import CheckPage
+from eq_auto.ui import headphone_page as headphone_module
 from eq_auto.ui.headphone_page import HeadphonePage
 from eq_auto.ui.instance import InstanceGuard
 from eq_auto.ui.profiles_page import ProfilesPage
@@ -308,3 +309,18 @@ def test_check_page_lists_every_check(qapp):
     assert len(page.rows) == 2
     assert [r.chip.property("state") for r in page.rows] == ["ok", "fail"]
     assert "kaputt" in page.rows[1].detail.text()
+
+
+def test_listen_test_toggles_correction_and_restores(setup, monkeypatch):
+    win, engine, store, _, tmp_path = setup
+    calls = []
+    monkeypatch.setattr(headphone_module.winsound, "PlaySound", lambda *args, **kwargs: None)
+    page = HeadphonePage(
+        engine, store, tmp_path / "cache", set_correction_on=calls.append,
+        listen_plan=lambda: (b"", [(0.0, False), (0.05, True)], 0.1),
+    )
+    page.start_listen_test()
+    assert not page.listen_button.isEnabled()
+    QTest.qWait(500)
+    assert calls == [False, True, True]  # aus, an, danach der ursprüngliche Zustand
+    assert page.listen_button.isEnabled()

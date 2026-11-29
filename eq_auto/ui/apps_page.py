@@ -253,23 +253,29 @@ class AppsPage(QWidget):
         self.tone_sliders: dict[str, QSlider] = {}
         self.tone_values: dict[str, QLabel] = {}
         tone_row = QHBoxLayout()
-        tone_row.setSpacing(10)
-        tone_row.addWidget(self.tone_title, 1)
+        tone_row.setSpacing(18)
+        tone_row.addWidget(self.tone_title, 1, Qt.AlignTop)
         for key, label in (("bass", "Bass"), ("mid", "Mitten"), ("treble", "Höhen")):
             name = QLabel(label)
             name.setObjectName("muted")
             slider = QSlider(Qt.Horizontal)
             slider.setRange(-12, 12)  # Schritte von 0,5 dB, also ±6 dB
             slider.setPageStep(2)
-            slider.setFixedWidth(110)
+            slider.setFixedWidth(130)
             slider.setToolTip(f"{label} für die gewählte App, ±6 dB")
             value = QLabel("0")
             value.setObjectName("muted")
-            value.setMinimumWidth(36)
             slider.valueChanged.connect(self._tone_changed)
             self.tone_sliders[key], self.tone_values[key] = slider, value
-            for widget in (name, slider, value):
-                tone_row.addWidget(widget)
+            head = QHBoxLayout()
+            head.addWidget(name)
+            head.addStretch()
+            head.addWidget(value)
+            column = QVBoxLayout()
+            column.setSpacing(2)
+            column.addLayout(head)
+            column.addWidget(slider)
+            tone_row.addLayout(column)
         self.correction_toggle = Switch("Korrektur an")
         self.correction_toggle.setToolTip("Vorher/Nachher-Vergleich: Korrektur und Profil ein- und ausschalten")
         self.correction_toggle.setChecked(not engine.bypass)
@@ -282,14 +288,6 @@ class AppsPage(QWidget):
         pin_label.setObjectName("muted")
         self.pin_combo = QComboBox()
         self.pin_combo.setToolTip("Automatisch wechseln oder ein Profil festhalten")
-        self.curve_source = QLabel("")
-        self.curve_source.setObjectName("muted")
-        self.hotkey_label = QLabel("")
-        self.hotkey_label.setObjectName("muted")
-        notes = QVBoxLayout()
-        notes.setSpacing(0)
-        notes.addWidget(self.curve_source, 0, Qt.AlignRight)
-        notes.addWidget(self.hotkey_label, 0, Qt.AlignRight)
         hero_foot = QHBoxLayout()
         hero_foot.setSpacing(16)
         hero_foot.addWidget(self.correction_toggle)
@@ -297,7 +295,6 @@ class AppsPage(QWidget):
         hero_foot.addWidget(pin_label)
         hero_foot.addWidget(self.pin_combo)
         hero_foot.addStretch()
-        hero_foot.addLayout(notes)
         hero = QFrame()
         hero.setObjectName("hero")
         hero_layout = QVBoxLayout(hero)
@@ -532,15 +529,17 @@ class AppsPage(QWidget):
         rule, profile, bands = self._composed(self.engine.bypass)
         active = self._status.active_app if self._status else None
         if rule is None:
-            self.curve_title.setText(f"Kurve des Standardprofils ({profile})")
+            what = f"Kurve des Standardprofils ({profile})"
         elif rule.exe == active:
-            self.curve_title.setText(f"Kurve von {display_name(rule.exe)} ({profile})")
+            what = f"Kurve von {display_name(rule.exe)} ({profile})"
         else:
-            self.curve_title.setText(f"Vorschau: {display_name(rule.exe)} ({profile})")
+            what = f"Vorschau: {display_name(rule.exe)} ({profile})"
         headphone = self.store.headphones[self.store.active_headphone]["name"]
-        self.curve_source.setText(f"Korrektur: {headphone} · {SOURCE_TEXT[self.engine.correction_source]}")
+        self.curve_title.setText(f"{what} · Korrektur {SOURCE_TEXT[self.engine.correction_source]}")
+        self.curve_title.setToolTip(f"Korrektur für {headphone}")
         s = self.store.settings
-        self.hotkey_label.setText(f"Hotkeys: {s.hotkey} (Auto-EQ) · {s.boost_hotkey} (Schritte)")
+        self.enable_toggle.setToolTip(f"Hotkey {s.hotkey}")
+        self.boost_toggle.setToolTip(f"Hebt die Mitten an, in denen Schritte und Stimmen liegen. Hotkey {s.boost_hotkey}")
         self.curve.set_bands(bands if self.engine.enabled else [])
 
     # --- Lautstaerke -------------------------------------------------------

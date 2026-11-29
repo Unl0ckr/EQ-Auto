@@ -73,7 +73,7 @@ class MainWindow(QMainWindow):
         self.engine, self.store = engine, store
         self.setWindowTitle("EQ-Auto")
         self.setWindowIcon(make_icon())
-        self.resize(1000, 720)
+        self.resize(1040, 800)
         self.setMinimumSize(820, 600)
         self._quitting = False
         self.tray: QSystemTrayIcon | None = None
@@ -87,7 +87,10 @@ class MainWindow(QMainWindow):
         self.banner.hide()
 
         self.apps_page = AppsPage(engine, store)
-        self.headphone_page = HeadphonePage(engine, store, cache_dir or Path(os.environ.get("APPDATA", ".")) / "EQ-Auto" / "cache")
+        self.headphone_page = HeadphonePage(
+            engine, store, cache_dir or Path(os.environ.get("APPDATA", ".")) / "EQ-Auto" / "cache",
+            set_correction_on=self.apps_page.correction_toggle.setChecked,
+        )
         self.profiles_page = ProfilesPage(store)
         self.settings_page = SettingsPage(
             store, self._apply_hotkey, self._apply_autostart, self._apply_boost_hotkey
