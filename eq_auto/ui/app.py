@@ -44,12 +44,12 @@ def make_icon() -> QIcon:
     pix.fill(QColor(0, 0, 0, 0))
     p = QPainter(pix)
     p.setRenderHint(QPainter.Antialiasing)
-    p.setBrush(QColor(theme.ACCENT))
+    p.setBrush(QColor(theme.PAPER))  # weisse Scheibe mit schwarzen Streifen
     p.setPen(QColor(0, 0, 0, 0))
-    p.drawEllipse(4, 4, 56, 56)
-    p.setBrush(QColor("white"))
-    for x, h in ((20, 16), (30, 30), (40, 22)):
-        p.drawRoundedRect(x, 32 - h // 2, 6, h, 3, 3)
+    p.drawEllipse(2, 2, 60, 60)
+    p.setBrush(QColor(theme.INK))
+    for x, h in ((17, 18), (28, 32), (39, 24)):
+        p.drawRoundedRect(x, 32 - h // 2, 8, h, 4, 4)
     p.end()
     return QIcon(pix)
 
@@ -129,7 +129,7 @@ class MainWindow(QMainWindow):
         side.addStretch()
         sidebar = QFrame()
         sidebar.setObjectName("sidebar")
-        sidebar.setFixedWidth(196)
+        sidebar.setFixedWidth(176)
         side.setContentsMargins(12, 16, 12, 16)
         sidebar.setLayout(side)
 

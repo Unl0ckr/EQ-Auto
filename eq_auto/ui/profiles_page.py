@@ -62,7 +62,7 @@ class ProfilesPage(QWidget):
         body.addLayout(left, 1)
         body.addLayout(right, 3)
         root = QVBoxLayout(self)
-        root.setContentsMargins(28, 24, 28, 20)
+        root.setContentsMargins(20, 18, 20, 14)
         root.setSpacing(12)
         root.addWidget(title)
         root.addWidget(subtitle)

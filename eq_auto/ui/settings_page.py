@@ -21,7 +21,7 @@ def _card(title: str, text: str) -> tuple[QFrame, QVBoxLayout]:
     card = QFrame()
     card.setObjectName("card")
     layout = QVBoxLayout(card)
-    layout.setContentsMargins(18, 16, 18, 16)
+    layout.setContentsMargins(16, 12, 16, 12)
     layout.setSpacing(8)
     heading = QLabel(title)
     heading.setObjectName("cardTitle")
@@ -99,8 +99,8 @@ class SettingsPage(QWidget):
         start_layout.addWidget(self.autostart, 0, Qt.AlignLeft)
 
         root = QVBoxLayout(self)
-        root.setContentsMargins(28, 24, 28, 20)
-        root.setSpacing(14)
+        root.setContentsMargins(20, 18, 20, 14)
+        root.setSpacing(10)
         root.addWidget(title)
         for card in (hotkey_card, switch_card, start_card):
             root.addWidget(card)
