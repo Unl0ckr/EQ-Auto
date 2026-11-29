@@ -1,3 +1,4 @@
+import threading
 import time
 
 from eq_auto.models import AppRule
@@ -25,6 +26,52 @@ def sounding_apps(threshold: float = 0.02) -> dict[str, float]:
         except Exception:  # eine kaputte Sitzung darf die anderen nicht stoppen
             continue
     return {exe: level for exe, level in merge_sessions(rows).items() if level > threshold}
+
+
+def exe_path(name: str) -> str | None:
+    """Pfad der laufenden Programmdatei mit diesem Namen (None, wenn nicht auffindbar)."""
+    import psutil
+
+    for proc in psutil.process_iter(["name", "exe"]):
+        if (proc.info["name"] or "").lower() == name.lower():
+            return proc.info["exe"]
+    return None
+
+
+class BackgroundDetector:
+    """Fragt die Audio-Sitzungen in einem eigenen Thread ab; die Oberflaeche liest nur das letzte Ergebnis."""
+
+    def __init__(self, detect=sounding_apps, interval: float = 0.5):
+        self._detect, self._interval = detect, interval
+        self._latest: dict[str, float] = {}
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+
+    def __call__(self) -> dict[str, float]:
+        return dict(self._latest)
+
+    def start(self) -> None:
+        self._thread = threading.Thread(target=self._run, daemon=True)
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        if self._thread:
+            self._thread.join(2)
+
+    def _run(self) -> None:
+        try:
+            import comtypes
+
+            comtypes.CoInitialize()  # COM gilt pro Thread
+        except Exception:
+            pass
+        while not self._stop.is_set():
+            try:
+                self._latest = self._detect()
+            except Exception:  # shortcut: bei einem Fehler bleibt das letzte Ergebnis, der naechste Versuch folgt
+                pass
+            self._stop.wait(self._interval)
 
 
 def pick_rule(

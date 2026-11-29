@@ -1,5 +1,5 @@
 import json
-from dataclasses import asdict
+from dataclasses import asdict, fields
 from pathlib import Path
 
 from eq_auto.apo import write_atomic
@@ -13,8 +13,14 @@ G435_URL = (
 )
 
 
+def _make(cls, data: dict):
+    """Baut ein Objekt und ignoriert unbekannte Schluessel (Datei aus einer anderen Version)."""
+    known = {f.name for f in fields(cls)}
+    return cls(**{k: v for k, v in data.items() if k in known})
+
+
 def _bands(rows) -> list[Band]:
-    return [Band(**row) for row in rows]
+    return [_make(Band, row) for row in rows]
 
 
 class Store:
@@ -38,10 +44,10 @@ class Store:
             return
         try:
             data = json.loads(raw)
-            rules = {k: AppRule(**v) for k, v in data["rules"].items()}
+            rules = {k: _make(AppRule, v) for k, v in data["rules"].items()}
             profiles = {k: _bands(v) for k, v in data["profiles"].items()}
             adjust = {k: _bands(v) for k, v in data["adjust"].items()}
-            settings = Settings(**data["settings"])
+            settings = _make(Settings, data["settings"])
             headphones = [dict(h, name=h["name"], autoeq_url=h["autoeq_url"]) for h in data["headphones"]]
             active = int(data["active_headphone"])
         except (ValueError, KeyError, TypeError, AttributeError):

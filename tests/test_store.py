@@ -1,3 +1,5 @@
+import json
+
 from eq_auto.models import AppRule, Band
 from eq_auto.profiles import TEMPLATES
 from eq_auto.store import Store, export_profile, import_profile
@@ -53,3 +55,17 @@ def test_corrupt_json_falls_back_to_defaults_and_keeps_backup(tmp_path):
     s = make(tmp_path)
     assert set(TEMPLATES) <= set(s.profiles)
     assert (tmp_path / "config.json.bak").read_text() == "{kaputt"
+
+
+def test_unknown_keys_do_not_reset_config(tmp_path):
+    s = make(tmp_path)
+    s.rules["valorant.exe"] = AppRule("valorant.exe", "Shooter", 3, "Shooter")
+    s.save()
+    path = tmp_path / "config.json"
+    data = json.loads(path.read_text())
+    data["settings"]["zukunft"] = 1
+    data["rules"]["valorant.exe"]["neu"] = 2
+    path.write_text(json.dumps(data))
+    t = make(tmp_path)
+    assert t.rules["valorant.exe"].profile == "Shooter"
+    assert not (tmp_path / "config.json.bak").exists()

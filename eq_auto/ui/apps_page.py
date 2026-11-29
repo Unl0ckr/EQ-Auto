@@ -20,7 +20,8 @@ from PySide6.QtWidgets import (
 
 from eq_auto.apo import compute_preamp, response_db
 from eq_auto.engine import Engine, Status
-from eq_auto.games import classify
+from eq_auto.detector import exe_path
+from eq_auto.games import classify, is_game_path
 from eq_auto.models import AppRule
 from eq_auto.profiles import compose
 from eq_auto.store import Store
@@ -41,12 +42,14 @@ VOLUME_STEPS_PER_DB = 2  # Regler in Schritten von 0,5 dB
 VOLUME_LIMIT_DB = 12
 
 
-def suggest_rule(exe: str, default_profile: str = "Neutral") -> AppRule:
+def suggest_rule(exe: str, default_profile: str = "Neutral", path: str | None = None) -> AppRule:
     exe = exe.strip().lower()
     category = classify(exe)
     if category in CATEGORY_DEFAULTS:
         profile, priority = CATEGORY_DEFAULTS[category]
         return AppRule(exe, profile, priority, category)
+    if is_game_path(path):  # unbekanntes Spiel im Launcher-Ordner: Prioritaet wie ein Spiel, Profil waehlt der Nutzer
+        return AppRule(exe, default_profile, 3, "Spiel")
     return AppRule(exe, default_profile, 1, "Sonstiges")
 
 
@@ -113,19 +116,20 @@ class AppRow(QFrame):
     priority_changed = Signal(str, int)
     removed = Signal(str)
 
-    def __init__(self, rule: AppRule, profiles: list[str]):
+    def __init__(self, rule: AppRule, profiles: list[str], default_profile: str = "Neutral"):
         super().__init__()
         self.setObjectName("row")
         self.setProperty("selected", False)
         self.exe = rule.exe
+        self._category, self._default_profile = rule.category, default_profile
         icon = QLabel(display_name(rule.exe)[:1].upper())
         icon.setObjectName("icon")
         icon.setFixedSize(38, 38)
         icon.setAlignment(Qt.AlignCenter)
         name = QLabel(display_name(rule.exe))
         name.setObjectName("rowName")
-        sub = QLabel(rule.category)
-        sub.setObjectName("muted")
+        self.sub_label = QLabel("")
+        self.sub_label.setObjectName("muted")
         self.live_label = QLabel("")
         self.live_label.setObjectName("live")
         self.live_label.hide()
@@ -134,7 +138,7 @@ class AppRow(QFrame):
         text.addWidget(name)
         line = QHBoxLayout()
         line.setSpacing(10)
-        line.addWidget(sub)
+        line.addWidget(self.sub_label)
         line.addWidget(self.live_label)
         line.addStretch()
         text.addLayout(line)
@@ -157,9 +161,15 @@ class AppRow(QFrame):
         layout.addWidget(self.prio)
         layout.addWidget(self.combo)
         layout.addWidget(remove)
+        self._show_sub(rule.profile)
+        self.combo.currentTextChanged.connect(self._show_sub)
         self.combo.currentTextChanged.connect(lambda t: self.profile_changed.emit(self.exe, t))
         self.prio.valueChanged.connect(lambda v: self.priority_changed.emit(self.exe, v))
         remove.clicked.connect(lambda: self.removed.emit(self.exe))
+
+    def _show_sub(self, profile: str) -> None:
+        needs_choice = self._category == "Spiel" and profile == self._default_profile
+        self.sub_label.setText("Spiel · Profil wählen" if needs_choice else self._category)
 
     def set_live(self, live: bool) -> None:
         self.live_label.setText("läuft gerade" if live else "")
@@ -346,7 +356,7 @@ class AppsPage(QWidget):
         profiles = list(self.store.profiles)
         rules = sorted(self.store.rules.values(), key=lambda r: (-r.priority, r.exe))
         for index, rule in enumerate(rules):
-            row = AppRow(rule, profiles)
+            row = AppRow(rule, profiles, self.store.settings.default_profile)
             row.clicked.connect(lambda exe: self._select(exe, manual=True))
             row.profile_changed.connect(self._profile_changed)
             row.priority_changed.connect(self._priority_changed)
@@ -398,7 +408,8 @@ class AppsPage(QWidget):
         """Tönende Apps ohne Regel eintragen. True, wenn die Liste neu aufgebaut wurde."""
         new = [e for e in self.engine.sounding if e not in self.store.rules and e not in IGNORED_APPS]
         for exe in new:
-            self.store.rules[exe] = suggest_rule(exe, self.store.settings.default_profile)
+            path = exe_path(exe) if classify(exe) is None else None  # Pfad nur fuer unbekannte Apps suchen
+            self.store.rules[exe] = suggest_rule(exe, self.store.settings.default_profile, path)
         if new:
             self.store.save()
             self.rebuild()

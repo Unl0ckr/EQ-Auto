@@ -1,5 +1,16 @@
-from eq_auto.detector import Switcher, merge_sessions, pick_rule
+import time
+
+from eq_auto.detector import BackgroundDetector, Switcher, merge_sessions, pick_rule
 from eq_auto.models import AppRule
+
+
+def wait_for(condition, seconds=2.0):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if condition():
+            return True
+        time.sleep(0.01)
+    return False
 
 RULES = {
     "valorant.exe": AppRule("valorant.exe", "Shooter", 3, "Shooter"),
@@ -71,3 +82,30 @@ def test_switcher_silence_keeps_last_profile():
     s.update(a)
     clock.t = 60.0
     assert s.update(None) == a
+
+
+def test_background_detector_returns_latest_result():
+    det = BackgroundDetector(lambda: {"a.exe": 0.5}, interval=0.01)
+    assert det() == {}  # vor dem ersten Durchlauf leer
+    det.start()
+    try:
+        assert wait_for(lambda: det() == {"a.exe": 0.5})
+    finally:
+        det.stop()
+
+
+def test_background_detector_survives_errors():
+    calls = []
+
+    def flaky():
+        calls.append(1)
+        if len(calls) == 1:
+            raise OSError("COM kaputt")
+        return {"b.exe": 0.3}
+
+    det = BackgroundDetector(flaky, interval=0.01)
+    det.start()
+    try:
+        assert wait_for(lambda: det() == {"b.exe": 0.3})
+    finally:
+        det.stop()

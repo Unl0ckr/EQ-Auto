@@ -1,6 +1,9 @@
+from pathlib import Path
+
 import numpy as np
 
 from eq_auto.apo import (
+    apo_config_dir,
     compute_preamp,
     ensure_include,
     render_config,
@@ -53,3 +56,11 @@ def test_ensure_include_is_idempotent(tmp_path):
     assert ensure_include(cfg) is True
     assert ensure_include(cfg) is False
     assert cfg.read_text().count("Include: eq-auto.txt") == 1
+
+
+def test_apo_config_dir_from_registry_value():
+    assert apo_config_dir(lambda: r"D:\APO") == Path(r"D:\APO\config")
+
+
+def test_apo_config_dir_falls_back_to_default():
+    assert apo_config_dir(lambda: None) == Path(r"C:\Program Files\EqualizerAPO\config")

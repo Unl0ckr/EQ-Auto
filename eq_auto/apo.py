@@ -8,6 +8,23 @@ import numpy as np
 from eq_auto.models import Band
 
 INCLUDE_LINE = "Include: {}"
+DEFAULT_APO_DIR = Path(r"C:\Program Files\EqualizerAPO\config")
+
+
+def _registry_install_path() -> str | None:
+    import winreg
+
+    try:
+        flags = winreg.KEY_READ | winreg.KEY_WOW64_64KEY
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\EqualizerAPO", 0, flags) as key:
+            return winreg.QueryValueEx(key, "InstallPath")[0]
+    except OSError:
+        return None
+
+
+def apo_config_dir(reader=_registry_install_path) -> Path:
+    path = reader()
+    return Path(path) / "config" if path else DEFAULT_APO_DIR
 
 
 def _coefficients(band: Band, fs: int):

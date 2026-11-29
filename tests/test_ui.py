@@ -1,4 +1,5 @@
 import re
+import uuid
 
 import pytest
 from PySide6.QtCore import Qt
@@ -10,8 +11,12 @@ from eq_auto.engine import Engine, Status
 from eq_auto.models import AppRule, Band
 from eq_auto.profiles import TEMPLATES, compose
 from eq_auto.store import Store
+from eq_auto.ui import apps_page as apps_page_module
 from eq_auto.ui.apps_page import suggest_rule
-from eq_auto.ui.app import MainWindow
+from eq_auto.ui.headphone_page import HeadphonePage
+from eq_auto.ui.instance import InstanceGuard
+from eq_auto.ui.profiles_page import ProfilesPage
+from eq_auto.ui.app import MainWindow, autostart_command
 from eq_auto.ui.theme import STYLESHEET
 from eq_auto.ui.widgets import Switch
 
@@ -142,3 +147,90 @@ def test_suggest_rule_uses_game_category():
 def test_min_font_size_is_12px():
     sizes = [int(n) for n in re.findall(r"font-size:\s*(\d+)px", STYLESHEET)]
     assert sizes and min(sizes) >= 12
+
+
+def test_suggest_rule_game_in_launcher_folder_gets_priority_3():
+    path = r"C:\Games\Steam\steamapps\common\Foo\foo.exe"
+    assert suggest_rule("foo.exe", path=path) == AppRule("foo.exe", "Neutral", 3, "Spiel")
+    assert suggest_rule("valorant.exe", path=path).category == "Shooter"  # die Liste hat Vorrang
+
+
+def test_new_game_in_launcher_folder_is_added_with_hint(setup, monkeypatch):
+    win, engine, store, sounding, _ = setup
+    monkeypatch.setattr(apps_page_module, "exe_path", lambda exe: r"C:\Games\Steam\steamapps\common\Foo\foo.exe")
+    sounding["foo.exe"] = 0.4
+    win.apply_status(engine.tick())
+    assert store.rules["foo.exe"] == AppRule("foo.exe", "Neutral", 3, "Spiel")
+    assert "Profil wählen" in win.apps_page.rows["foo.exe"].sub_label.text()
+    win.apps_page.rows["foo.exe"].combo.setCurrentText("Shooter")
+    assert "Profil wählen" not in win.apps_page.rows["foo.exe"].sub_label.text()
+
+
+class FakeTray:
+    def __init__(self):
+        self.messages = []
+
+    def showMessage(self, title, text, *args):
+        self.messages.append(text)
+
+    def isVisible(self):
+        return True
+
+    def hide(self):
+        pass
+
+
+def test_hotkey_press_toggles_and_announces(setup):
+    win, engine, *_ = setup
+    win.tray = FakeTray()
+    win._on_hotkey()
+    assert engine.enabled is False and "aus" in win.tray.messages[-1]
+    win._on_hotkey()
+    assert engine.enabled is True and "an" in win.tray.messages[-1]
+
+
+def test_quit_writes_flat_config(setup):
+    win, engine, _, sounding, tmp_path = setup
+    sounding["valorant.exe"] = 0.5
+    engine.tick()
+    assert "Filter" in (tmp_path / "apo" / "eq-auto.txt").read_text()
+    win.quit()
+    assert (tmp_path / "apo" / "eq-auto.txt").read_text() == "Preamp: 0.0 dB\n"
+
+
+def test_second_instance_activates_the_first(qapp):
+    name = f"eq-auto-test-{uuid.uuid4().hex}"
+    first = InstanceGuard(name)
+    assert first.is_primary
+    seen = []
+    first.activated.connect(lambda: seen.append(1))
+    second = InstanceGuard(name)
+    assert not second.is_primary
+    QTest.qWait(300)
+    assert seen == [1]
+
+
+def test_headphone_page_shows_correction_source(setup):
+    win, engine, store, _, tmp_path = setup
+    page = HeadphonePage(engine, store, tmp_path / "cache")
+    page._apply([], "none")
+    assert page.chip.text() == "Keine Korrektur"
+    assert page.chip.property("state") == "none"
+    page._apply([Band("PK", 1000, 1.0, 1.0)], "cache")
+    assert engine.correction_source == "cache"
+    assert page.chip.property("state") == "cache"
+
+
+def test_profile_table_edit_saves_and_rejects_garbage(setup):
+    win, _, store, _, _ = setup
+    page = ProfilesPage(store)
+    page.list.setCurrentRow(list(store.profiles).index("Shooter"))
+    page.table.item(0, 2).setText("5")
+    assert store.profiles["Shooter"][0].gain == 5.0
+    page.table.item(0, 2).setText("abc")
+    assert store.profiles["Shooter"][0].gain == 5.0  # Müll wird zurückgesetzt
+    assert "Ungültig" in page.hint.text()
+
+
+def test_autostart_command_starts_minimized():
+    assert "--minimized" in autostart_command()

@@ -19,17 +19,22 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from eq_auto.apo import apo_config_dir
 from eq_auto.autostart import set_autostart
+from eq_auto.detector import BackgroundDetector
 from eq_auto.engine import Engine, Status
 from eq_auto.hotkey import HotkeyListener
 from eq_auto.store import Store
 from eq_auto.ui import theme
 from eq_auto.ui.apps_page import AppsPage
 from eq_auto.ui.headphone_page import HeadphonePage
+from eq_auto.ui.instance import InstanceGuard
 from eq_auto.ui.profiles_page import ProfilesPage
 from eq_auto.ui.settings_page import SettingsPage
 
-APO_DIR = Path(os.environ.get("EQ_AUTO_APO_DIR", r"C:\Program Files\EqualizerAPO\config"))
+def apo_dir() -> Path:
+    override = os.environ.get("EQ_AUTO_APO_DIR")  # fuer Tests und Sonderfaelle
+    return Path(override) if override else apo_config_dir()
 
 
 def make_icon() -> QIcon:
@@ -133,7 +138,7 @@ class MainWindow(QMainWindow):
 
     def _start_live(self) -> None:
         self.listener = HotkeyListener(self.hotkey_pressed.emit)
-        self.hotkey_pressed.connect(self.apps_page.enable_toggle.toggle)
+        self.hotkey_pressed.connect(self._on_hotkey)
         if not self._apply_hotkey(self.store.settings.hotkey):
             self.settings_page.hotkey_hint.setText("Der gespeicherte Hotkey ist belegt. Bitte einen anderen wählen.")
         self._setup_tray()
@@ -158,6 +163,14 @@ class MainWindow(QMainWindow):
         self.tray.setContextMenu(menu)
         self.tray.activated.connect(lambda reason: self.show_window() if reason == QSystemTrayIcon.DoubleClick else None)
         self.tray.show()
+
+    def _on_hotkey(self) -> None:
+        self.apps_page.enable_toggle.toggle()
+        self._announce("Auto-EQ an" if self.engine.enabled else "Auto-EQ aus")
+
+    def _announce(self, text: str) -> None:
+        if self.tray:  # ohne Ton: ein Ton ginge selbst durch den EQ
+            self.tray.showMessage("EQ-Auto", text, QSystemTrayIcon.Information, 1500)
 
     def _apply_hotkey(self, text: str) -> bool:
         if self.listener is None:
@@ -195,6 +208,8 @@ class MainWindow(QMainWindow):
 
     def quit(self) -> None:
         self._quitting = True
+        self.engine.shutdown()
+        getattr(self.engine.detect, "stop", lambda: None)()
         if self.listener:
             self.listener.stop()
         if self.tray:
@@ -211,14 +226,20 @@ class MainWindow(QMainWindow):
 
 def main() -> int:
     app = QApplication(sys.argv)
+    guard = InstanceGuard("EQ-Auto-single-instance")
+    if not guard.is_primary:  # laeuft schon: das erste Fenster wurde benachrichtigt
+        return 0
     theme.ensure_arrow()
     app.setStyleSheet(theme.STYLESHEET)
     app.setQuitOnLastWindowClosed(False)
     appdata = Path(os.environ.get("APPDATA", str(Path.home()))) / "EQ-Auto"
     store = Store(appdata / "config.json")
     store.load()
-    engine = Engine(store, APO_DIR)
+    detector = BackgroundDetector()
+    detector.start()
+    engine = Engine(store, apo_dir(), detect=detector)
     window = MainWindow(engine, store, cache_dir=appdata / "cache")
+    guard.activated.connect(window.show_window)
     if "--minimized" not in sys.argv:
         window.show()
     return app.exec()

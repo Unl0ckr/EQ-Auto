@@ -8,8 +8,10 @@ für den Kopfhörer (vorbelegt: Logitech G435), darauf liegen die Profile pro Ap
 1. **Equalizer APO** (System-EQ) installieren: <https://sourceforge.net/projects/equalizerapo/>.
    Im Configurator unter "Wiedergabegeräte" den Kopfhörer anhaken, danach Windows-Audiodienst
    neu starten oder den PC neu starten.
-2. Der Ordner `C:\Program Files\EqualizerAPO\config` muss für dein Benutzerkonto beschreibbar sein,
-   damit EQ-Auto dort `eq-auto.txt` ablegen kann. Sonst zeigt das Programm oben eine Hinweisleiste.
+2. Der Config-Ordner von Equalizer APO muss für dein Benutzerkonto beschreibbar sein, damit EQ-Auto dort
+   `eq-auto.txt` ablegen kann (der Installer richtet das normalerweise ein). EQ-Auto liest den Ordner aus der
+   Registry (`HKLM\SOFTWARE\EqualizerAPO\InstallPath`), Standard ist `C:\Program Files\EqualizerAPO\config`.
+   Mit der Umgebungsvariable `EQ_AUTO_APO_DIR` lässt er sich überschreiben. Sonst zeigt das Programm oben eine Hinweisleiste.
    Hinweis: Wer dort schreiben darf, kann Filter in den Audiodienst einschleusen. Nur auf einem
    Rechner einrichten, dem du vertraust.
 3. Bluetooth-Kopfhörer: Den Freisprechmodus in Windows ausgeschaltet lassen, sonst springt der
@@ -23,7 +25,13 @@ für den Kopfhörer (vorbelegt: Logitech G435), darauf liegen die Profile pro Ap
 ## Bedienung
 - **Apps:** Profil und Priorität pro Anwendung. Bei mehreren tönenden Apps gewinnt die höhere Zahl
   (Spiel 3, Sprache 2, Musik 1). Gewechselt wird erst, wenn die neue App 3 s stabil Ton ausgibt.
-- **Hotkey:** Standard `Ctrl+Alt+E` schaltet Auto-EQ an und aus (nur `RegisterHotKey`, keine Hooks).
+- **Neue Apps** trägt EQ-Auto selbst ein, sobald sie Ton ausgeben (Spotify → Musik, Discord → Sprache).
+  Spiele aus Steam, Epic, Riot, GOG, Ubisoft, EA oder Xbox erkennt es am Installationsordner (Priorität 3,
+  Profil wählst du selbst).
+- **Lautstärke:** Regler von −12 bis +12 dB. 0 dB ist der sichere Pegel, darüber kann es verzerren.
+- **Hotkey:** Standard `Ctrl+Alt+E` schaltet Auto-EQ an und aus (nur `RegisterHotKey`, keine Hooks) und zeigt eine Tray-Meldung.
+- **Beenden** über das Tray-Menü schreibt einen flachen EQ. Das Fenster zu schließen lässt EQ-Auto im Tray weiterlaufen.
+- Es läuft immer nur eine Instanz. Ein zweiter Start holt das laufende Fenster nach vorn.
 - **Korrektur an/aus:** direkter Vorher/Nachher-Vergleich.
 - **Profile:** Bänder bearbeiten (PK, LSC, HSC), Profile exportieren und importieren.
 - Daten liegen in `%APPDATA%\EQ-Auto\config.json`.

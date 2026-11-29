@@ -95,6 +95,19 @@ def test_volume_offset_ignored_when_eq_is_off(tmp_path):
     assert (apo / "eq-auto.txt").read_text() == "Preamp: 0.0 dB\n"
 
 
+def test_shutdown_writes_flat_config(tmp_path):
+    eng, apo = make(tmp_path)
+    eng.tick()
+    assert "Filter" in (apo / "eq-auto.txt").read_text()
+    eng.shutdown()
+    assert (apo / "eq-auto.txt").read_text() == "Preamp: 0.0 dB\n"
+
+
+def test_shutdown_without_apo_dir_does_not_raise(tmp_path):
+    eng, _ = make(tmp_path, with_apo=False)
+    eng.shutdown()
+
+
 def test_tick_exposes_sounding_apps(tmp_path):
     eng, _ = make(tmp_path)
     eng.tick()

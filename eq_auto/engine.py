@@ -61,6 +61,13 @@ class Engine:
     def correction_source(self) -> str:
         return self._source
 
+    def shutdown(self) -> None:
+        """Beim Beenden: flachen EQ schreiben, damit nichts haengen bleibt."""
+        try:
+            write_atomic(self.apo_dir / "eq-auto.txt", render_config([], 0.0))
+        except OSError:
+            pass  # APO fehlt oder ist nicht beschreibbar: nichts zu raeumen
+
     def set_correction(self, bands: list[Band], source: str) -> None:
         self._correction, self._source = list(bands), source
 

@@ -32,6 +32,20 @@ KNOWN_GAMES: dict[str, str] = {
 }
 
 
+# Installationsordner der gaengigen Launcher (kleingeschrieben, mit Backslashes drumherum).
+GAME_FOLDERS = (
+    "\\steamapps\\common\\", "\\epic games\\", "\\riot games\\", "\\gog galaxy\\games\\",
+    "\\gog games\\", "\\ubisoft game launcher\\games\\", "\\ea games\\", "\\xboxgames\\",
+)
+
+
+def is_game_path(path: str | None) -> bool:
+    if not path:
+        return False
+    lowered = path.lower().replace("/", "\\")
+    return any(folder in lowered for folder in GAME_FOLDERS)
+
+
 def classify(exe: str, user_games: dict[str, str] | None = None) -> str | None:
     key = exe.lower()
     if user_games:
