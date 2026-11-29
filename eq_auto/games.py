@@ -1,0 +1,29 @@
+# Startliste bekannter Spiele und Player (exe-Name kleingeschrieben -> Kategorie).
+# Der Nutzer kann sie in der App ergaenzen; classify bevorzugt seine Liste.
+KNOWN_GAMES: dict[str, str] = {
+    "valorant.exe": "Shooter",
+    "valorant-win64-shipping.exe": "Shooter",
+    "cs2.exe": "Shooter",
+    "csgo.exe": "Shooter",
+    "overwatch.exe": "Shooter",
+    "r5apex.exe": "Shooter",
+    "tslgame.exe": "Shooter",
+    "rainbowsix.exe": "Shooter",
+    "fortniteclient-win64-shipping.exe": "Shooter",
+    "sc2_x64.exe": "Strategie",
+    "aoe2de_s.exe": "Strategie",
+    "civilizationvi.exe": "Strategie",
+    "stellaris.exe": "Strategie",
+    "vlc.exe": "Film",
+    "mpc-hc64.exe": "Film",
+    "potplayermini64.exe": "Film",
+}
+
+
+def classify(exe: str, user_games: dict[str, str] | None = None) -> str | None:
+    key = exe.lower()
+    if user_games:
+        user = {k.lower(): v for k, v in user_games.items()}
+        if key in user:
+            return user[key]
+    return KNOWN_GAMES.get(key)

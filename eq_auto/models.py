@@ -8,3 +8,19 @@ class Band:
     fc: float
     gain: float
     q: float
+
+
+@dataclass
+class AppRule:
+    exe: str
+    profile: str
+    priority: int
+    category: str
+
+
+@dataclass
+class Settings:
+    hotkey: str = "Ctrl+Alt+E"
+    default_profile: str = "Neutral"
+    stable_seconds: float = 3.0
+    autostart: bool = False
