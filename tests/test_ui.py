@@ -21,7 +21,7 @@ from eq_auto.ui.instance import InstanceGuard
 from eq_auto.ui.profiles_page import ProfilesPage
 from eq_auto.ui.app import MainWindow, autostart_command
 from eq_auto.ui.theme import STYLESHEET
-from eq_auto.ui.widgets import Switch
+from eq_auto.ui.widgets import GLYPHS, Switch
 
 
 @pytest.fixture(scope="session")
@@ -105,6 +105,26 @@ def test_volume_warning_only_above_safe_level(setup):
     assert not page.volume_warning.isHidden()
     page.volume_slider.setValue(-4)
     assert page.volume_warning.isHidden()
+
+
+def test_dot_display_glyphs_are_5x7_and_volume_shows_its_value(setup):
+    assert all(len(g.split()) == 7 and all(len(r) == 5 for r in g.split()) for g in GLYPHS.values())
+    page = setup[0].apps_page
+    page.volume_slider.setValue(7)
+    assert page.volume_dots.text() == "+3.5"
+    page.volume_slider.setValue(0)
+    assert page.volume_dots.text() == "0"
+
+
+def test_volume_number_fits_beside_the_label_at_minimum_width(setup):
+    win = setup[0]
+    win.resize(win.minimumWidth(), 700)
+    win.show()
+    page = win.apps_page
+    page.volume_slider.setValue(-24)
+    QApplication.processEvents()
+    assert page.volume_dots.geometry().right() < page.volume_label.geometry().left()
+    win.hide()
 
 
 def test_match_button_cancels_the_preamp_cut(setup):

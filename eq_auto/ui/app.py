@@ -74,7 +74,7 @@ class MainWindow(QMainWindow):
         self.setWindowTitle("EQ-Auto")
         self.setWindowIcon(make_icon())
         self.resize(1040, 800)
-        self.setMinimumSize(820, 600)
+        self.setMinimumSize(980, 600)  # schmaler passen Lautstärke-Zahl und Feinabstimmung nicht mehr
         self._quitting = False
         self.tray: QSystemTrayIcon | None = None
         self.listener: HotkeyListener | None = None

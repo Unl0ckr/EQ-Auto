@@ -28,7 +28,6 @@ PILL = "#2a2a2d"  # tonale Pille für zweite Aktionen
 PILL_HOVER = "#38383c"
 TEXT = "#f1f1ee"
 MUTED = "#a0a0a6"
-LIVE = "#ecece8"
 OK = "#5fd68c"
 WARN = "#ffcf70"
 ERR = "#ffb4b4"
