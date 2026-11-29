@@ -1,0 +1,214 @@
+import os
+import sys
+from pathlib import Path
+
+from PySide6.QtCore import QTimer, Signal
+from PySide6.QtGui import QAction, QColor, QIcon, QPainter, QPixmap
+from PySide6.QtWidgets import (
+    QApplication,
+    QButtonGroup,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QMainWindow,
+    QPushButton,
+    QStackedWidget,
+    QSystemTrayIcon,
+    QMenu,
+    QVBoxLayout,
+    QWidget,
+)
+
+from eq_auto.autostart import set_autostart
+from eq_auto.engine import Engine, Status
+from eq_auto.hotkey import HotkeyListener
+from eq_auto.store import Store
+from eq_auto.ui import theme
+from eq_auto.ui.apps_page import AppsPage
+from eq_auto.ui.headphone_page import HeadphonePage
+from eq_auto.ui.profiles_page import ProfilesPage
+from eq_auto.ui.settings_page import SettingsPage
+
+APO_DIR = Path(os.environ.get("EQ_AUTO_APO_DIR", r"C:\Program Files\EqualizerAPO\config"))
+
+
+def make_icon() -> QIcon:
+    pix = QPixmap(64, 64)
+    pix.fill(QColor(0, 0, 0, 0))
+    p = QPainter(pix)
+    p.setRenderHint(QPainter.Antialiasing)
+    p.setBrush(QColor(theme.ACCENT))
+    p.setPen(QColor(0, 0, 0, 0))
+    p.drawEllipse(4, 4, 56, 56)
+    p.setBrush(QColor("white"))
+    for x, h in ((20, 16), (30, 30), (40, 22)):
+        p.drawRoundedRect(x, 32 - h // 2, 6, h, 3, 3)
+    p.end()
+    return QIcon(pix)
+
+
+def autostart_command() -> str:
+    if getattr(sys, "frozen", False):
+        return f'"{sys.executable}" --minimized'
+    root = Path(__file__).resolve().parents[2]
+    exe = Path(sys.executable).with_name("pythonw.exe")
+    exe = exe if exe.exists() else Path(sys.executable)
+    code = f"import sys; sys.path.insert(0, r'{root}'); from eq_auto.ui.app import main; sys.exit(main())"
+    return f'"{exe}" -c "{code}" --minimized'
+
+
+class MainWindow(QMainWindow):
+    hotkey_pressed = Signal()
+
+    def __init__(self, engine: Engine, store: Store, *, live: bool = True, cache_dir: Path | None = None):
+        super().__init__()
+        self.engine, self.store = engine, store
+        self.setWindowTitle("EQ-Auto")
+        self.setWindowIcon(make_icon())
+        self.resize(900, 640)
+        self._quitting = False
+        self.tray: QSystemTrayIcon | None = None
+        self.listener: HotkeyListener | None = None
+
+        self.banner = QLabel("")
+        self.banner.setObjectName("banner")
+        self.banner.setWordWrap(True)
+        self.banner.hide()
+
+        self.apps_page = AppsPage(engine, store)
+        self.headphone_page = HeadphonePage(engine, store, cache_dir or Path(os.environ.get("APPDATA", ".")) / "EQ-Auto" / "cache")
+        self.profiles_page = ProfilesPage(store)
+        self.settings_page = SettingsPage(store, self._apply_hotkey, self._apply_autostart)
+        self.profiles_page.changed.connect(self._profiles_changed)
+        self.headphone_page.loaded.connect(lambda *_: self.apps_page._update_curve())
+
+        stack = QStackedWidget()
+        side = QVBoxLayout()
+        logo = QLabel("● EQ-Auto")
+        logo.setObjectName("logo")
+        side.addWidget(logo)
+        group = QButtonGroup(self)
+        for index, (label, page) in enumerate(
+            (("Apps", self.apps_page), ("Kopfhörer", self.headphone_page),
+             ("Profile", self.profiles_page), ("Einstellungen", self.settings_page))
+        ):
+            stack.addWidget(page)
+            button = QPushButton(label)
+            button.setObjectName("nav")
+            button.setCheckable(True)
+            button.setChecked(index == 0)
+            group.addButton(button, index)
+            side.addWidget(button)
+        group.idClicked.connect(stack.setCurrentIndex)
+        side.addStretch()
+        sidebar = QFrame()
+        sidebar.setObjectName("sidebar")
+        sidebar.setFixedWidth(170)
+        sidebar.setLayout(side)
+
+        content = QVBoxLayout()
+        content.addWidget(self.banner)
+        content.addWidget(stack, 1)
+        root = QHBoxLayout()
+        root.setContentsMargins(0, 0, 0, 0)
+        root.addWidget(sidebar)
+        root.addLayout(content, 1)
+        central = QWidget()
+        central.setLayout(root)
+        self.setCentralWidget(central)
+
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self._tick)
+        if live:
+            self._start_live()
+
+    def _start_live(self) -> None:
+        self.listener = HotkeyListener(self.hotkey_pressed.emit)
+        self.hotkey_pressed.connect(self.apps_page.enable_toggle.toggle)
+        if not self._apply_hotkey(self.store.settings.hotkey):
+            self.settings_page.hotkey_hint.setText("Der gespeicherte Hotkey ist belegt. Bitte einen anderen wählen.")
+        self._setup_tray()
+        self.headphone_page.reload()
+        self.timer.start(500)
+
+    def _setup_tray(self) -> None:
+        if not QSystemTrayIcon.isSystemTrayAvailable():
+            return
+        self.tray = QSystemTrayIcon(make_icon(), self)
+        menu = QMenu()
+        toggle = QAction("Auto-EQ aktiv", menu, checkable=True)
+        toggle.setChecked(self.engine.enabled)
+        toggle.triggered.connect(self.apps_page.enable_toggle.setChecked)
+        self.apps_page.enable_toggle.toggled.connect(toggle.setChecked)
+        show = QAction("Fenster öffnen", menu)
+        show.triggered.connect(self.show_window)
+        quit_action = QAction("Beenden", menu)
+        quit_action.triggered.connect(self.quit)
+        for action in (toggle, show, quit_action):
+            menu.addAction(action)
+        self.tray.setContextMenu(menu)
+        self.tray.activated.connect(lambda reason: self.show_window() if reason == QSystemTrayIcon.DoubleClick else None)
+        self.tray.show()
+
+    def _apply_hotkey(self, text: str) -> bool:
+        if self.listener is None:
+            return True
+        try:
+            return self.listener.start(text)
+        except ValueError:
+            return False
+
+    def _apply_autostart(self, on: bool) -> None:
+        set_autostart(on, autostart_command())
+
+    def _profiles_changed(self) -> None:
+        self.apps_page.rebuild()
+        self.settings_page.refresh_profiles()
+
+    def _tick(self) -> None:
+        try:
+            status = self.engine.tick()
+        except Exception as err:  # die Oberflaeche darf nie wegen eines Tick-Fehlers sterben
+            status = Status(None, None, self.engine.correction_source, f"Interner Fehler: {err}", None)
+        self.apply_status(status)
+
+    def apply_status(self, status: Status) -> None:
+        self.banner.setText(status.error or "")
+        self.banner.setVisible(bool(status.error))
+        self.apps_page.apply_status(status)
+        if self.tray:
+            self.tray.setToolTip(f"EQ-Auto · {self.apps_page.status_label.text()}")
+
+    def show_window(self) -> None:
+        self.showNormal()
+        self.raise_()
+        self.activateWindow()
+
+    def quit(self) -> None:
+        self._quitting = True
+        if self.listener:
+            self.listener.stop()
+        if self.tray:
+            self.tray.hide()
+        QApplication.quit()
+
+    def closeEvent(self, event) -> None:
+        if self.tray and self.tray.isVisible() and not self._quitting:
+            self.hide()
+            event.ignore()
+        else:
+            event.accept()
+
+
+def main() -> int:
+    app = QApplication(sys.argv)
+    app.setStyleSheet(theme.STYLESHEET)
+    app.setQuitOnLastWindowClosed(False)
+    appdata = Path(os.environ.get("APPDATA", str(Path.home()))) / "EQ-Auto"
+    store = Store(appdata / "config.json")
+    store.load()
+    engine = Engine(store, APO_DIR)
+    window = MainWindow(engine, store, cache_dir=appdata / "cache")
+    if "--minimized" not in sys.argv:
+        window.show()
+    return app.exec()

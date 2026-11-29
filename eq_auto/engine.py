@@ -52,6 +52,14 @@ class Engine:
         else:
             self._include_ok, self._error = True, None
 
+    @property
+    def correction(self) -> list[Band]:
+        return list(self._correction)
+
+    @property
+    def correction_source(self) -> str:
+        return self._source
+
     def set_correction(self, bands: list[Band], source: str) -> None:
         self._correction, self._source = list(bands), source
 
