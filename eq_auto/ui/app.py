@@ -172,7 +172,7 @@ class MainWindow(QMainWindow):
         toggle.setChecked(self.engine.enabled)
         toggle.triggered.connect(self.apps_page.enable_toggle.setChecked)
         self.apps_page.enable_toggle.toggled.connect(toggle.setChecked)
-        boost = QAction("Schritte-Modus", menu, checkable=True)
+        boost = QAction("Schritte lauter", menu, checkable=True)
         boost.setChecked(self.engine.boost)
         boost.triggered.connect(self.apps_page.boost_toggle.setChecked)
         self.apps_page.boost_toggle.toggled.connect(boost.setChecked)
@@ -198,7 +198,7 @@ class MainWindow(QMainWindow):
 
     def _on_boost_hotkey(self) -> None:
         self.apps_page.boost_toggle.toggle()
-        self._announce("Schritte-Modus an" if self.engine.boost else "Schritte-Modus aus")
+        self._announce("Schritte lauter: an" if self.engine.boost else "Schritte lauter: aus")
 
     def _fill_pin_menu(self) -> None:
         self.pin_menu.clear()

@@ -309,9 +309,9 @@ def test_boost_hotkey_toggles_and_announces(setup):
     win, engine, *_ = setup
     win.tray = FakeTray()
     win._on_boost_hotkey()
-    assert engine.boost is True and "Schritte-Modus an" in win.tray.messages[-1]
+    assert engine.boost is True and "Schritte lauter: an" in win.tray.messages[-1]
     win._on_boost_hotkey()
-    assert engine.boost is False and "Schritte-Modus aus" in win.tray.messages[-1]
+    assert engine.boost is False and "Schritte lauter: aus" in win.tray.messages[-1]
 
 
 def test_warning_shows_in_banner_with_warn_style(setup):

@@ -48,7 +48,7 @@ class SettingsPage(QWidget):
         title = QLabel("Einstellungen")
         title.setObjectName("title")
 
-        hotkey_card, hotkey_layout = _card("Hotkey", "Schaltet Auto-EQ an und aus, auch während eines Spiels.")
+        hotkey_card, hotkey_layout = _card("Hotkey", "Schalten Auto-EQ und „Schritte lauter“ an und aus, auch während eines Spiels. „Schritte lauter“ hebt Schritte und Stimmen hervor.")
         self.hotkey = QLineEdit(s.hotkey)
         apply = QPushButton("Übernehmen")
         apply.clicked.connect(self._set_hotkey)
@@ -65,7 +65,7 @@ class SettingsPage(QWidget):
         boost_row = QHBoxLayout()
         boost_row.addWidget(self.boost_hotkey, 1)
         boost_row.addWidget(boost_apply)
-        hotkey_layout.addWidget(QLabel("Schritte-Modus an/aus"))
+        hotkey_layout.addWidget(QLabel("Schritte lauter an/aus"))
         hotkey_layout.addLayout(boost_row)
         hotkey_layout.addWidget(self.hotkey_hint)
 
@@ -127,7 +127,7 @@ class SettingsPage(QWidget):
         if self._apply_boost_hotkey(text):
             self.store.settings.boost_hotkey = text
             self.store.save()
-            self.hotkey_hint.setText(f"Schritte-Hotkey aktiv: {text}")
+            self.hotkey_hint.setText(f"Hotkey für „Schritte lauter“ aktiv: {text}")
         else:
             self.hotkey_hint.setText("Diese Kombination ist ungültig oder schon belegt.")
 

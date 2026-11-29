@@ -40,7 +40,7 @@ class Engine:
         self.clock = clock
         self.enabled = True
         self.bypass = False
-        self.boost = False  # Schritte-Modus
+        self.boost = False  # "Schritte lauter"
         self.pinned_profile: str | None = None  # festgehaltenes Profil, None = automatisch
         self.sounding: dict[str, float] = {}
         self._correction: list[Band] = []

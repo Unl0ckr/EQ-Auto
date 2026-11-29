@@ -275,8 +275,8 @@ class AppsPage(QWidget):
         self.correction_toggle.setToolTip("Vorher/Nachher-Vergleich: Korrektur und Profil ein- und ausschalten")
         self.correction_toggle.setChecked(not engine.bypass)
         self.correction_toggle.toggled.connect(lambda on: setattr(self.engine, "bypass", not on))
-        self.boost_toggle = Switch("Schritte-Modus")
-        self.boost_toggle.setToolTip("Hebt die Mitten an, in denen Schritte und Stimmen liegen")
+        self.boost_toggle = Switch("Schritte lauter")
+        self.boost_toggle.setToolTip("Hebt Schritte und Stimmen hervor (2 bis 3,5 kHz). Hilft in Shootern, Gegner früher zu hören.")
         self.boost_toggle.setChecked(engine.boost)
         self.boost_toggle.toggled.connect(lambda on: setattr(self.engine, "boost", on))
         pin_label = QLabel("Profil")
@@ -561,7 +561,7 @@ class AppsPage(QWidget):
         self.curve_title.setToolTip(f"Korrektur für {headphone}")
         s = self.store.settings
         self.enable_toggle.setToolTip(f"Hotkey {s.hotkey}")
-        self.boost_toggle.setToolTip(f"Hebt die Mitten an, in denen Schritte und Stimmen liegen. Hotkey {s.boost_hotkey}")
+        self.boost_toggle.setToolTip(f"Hebt Schritte und Stimmen hervor (2 bis 3,5 kHz). Hilft in Shootern, Gegner früher zu hören. Hotkey {s.boost_hotkey}")
         self.curve.set_bands(bands if self.engine.enabled else [])
 
     # --- Lautstaerke -------------------------------------------------------

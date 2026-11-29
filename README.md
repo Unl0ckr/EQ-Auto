@@ -32,7 +32,7 @@ für den Kopfhörer (vorbelegt: Logitech G435), darauf liegen die Profile pro Ap
 - **Hotkey:** Standard `Ctrl+Alt+E` schaltet Auto-EQ an und aus (nur `RegisterHotKey`, keine Hooks) und zeigt eine Tray-Meldung.
 - **Gleiche Lautstärke:** Alle Profile werden auf den Pegel des leisesten gesenkt (nie angehoben), abschaltbar in den Einstellungen.
 - **Feinabstimmung pro App:** Bass, Mitten und Höhen (±6 dB) für die gewählte App direkt in der Hauptkarte.
-- **Schritte-Modus** (Standard `Ctrl+Alt+F`, auch Schalter und Tray): hebt die Mitten um 3 dB bei 2 kHz und 3,5 kHz.
+- **Schritte lauter** (Standard `Ctrl+Alt+F`, auch Schalter und Tray): hebt Schritte und Stimmen hervor, damit man Gegner früher hört. Technisch +3 dB bei 2 kHz und 3,5 kHz.
 - **Profil festhalten:** Auswahlfeld in der Hauptkarte oder Tray-Menü. "Automatisch" wechselt wieder nach Ton.
 - **Hinweisleiste:** warnt, wenn der Ton über ein Gerät läuft, für das Equalizer APO nicht aktiv ist, oder wenn Windows den Freisprechmodus nutzt.
 - **Prüfung:** Seite mit sieben Punkten (Equalizer APO, Rechte, Einbindung, Gerät, Freisprechmodus, Korrektur, Hotkeys).
