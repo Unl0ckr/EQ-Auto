@@ -1,0 +1,78 @@
+import numpy as np
+
+from eq_auto import engine as engine_module
+from eq_auto.apo import compute_preamp, response_db
+from eq_auto.autoeq import parse_parametric
+from eq_auto.engine import Engine
+from eq_auto.models import AppRule, Band
+from eq_auto.store import Store
+
+SOUNDING = {"valorant.exe": 0.5}
+
+
+class Clock:
+    t = 0.0
+
+    def __call__(self):
+        return self.t
+
+
+def make(tmp_path, sounding=SOUNDING, with_apo=True):
+    apo = tmp_path / "apo"
+    if with_apo:
+        apo.mkdir()
+        (apo / "config.txt").write_text("Preamp: 0 dB\n")
+    store = Store(tmp_path / "config.json")
+    store.load()
+    store.rules["valorant.exe"] = AppRule("valorant.exe", "Shooter", 3, "Shooter")
+    return Engine(store, apo, detect=lambda: sounding, clock=Clock()), apo
+
+
+def test_tick_writes_profile_when_app_sounds(tmp_path):
+    eng, apo = make(tmp_path)
+    status = eng.tick()
+    assert "Filter 1: ON LSC Fc 100 Hz Gain 4.0 dB Q 0.70" in (apo / "eq-auto.txt").read_text()
+    assert (status.active_app, status.profile, status.error) == ("valorant.exe", "Shooter", None)
+    assert "Include: eq-auto.txt" in (apo / "config.txt").read_text()
+
+
+def test_tick_no_rewrite_when_unchanged(tmp_path, monkeypatch):
+    eng, _ = make(tmp_path)
+    writes = []
+    real = engine_module.write_atomic
+    monkeypatch.setattr(engine_module, "write_atomic", lambda p, t: (writes.append(p), real(p, t)))
+    eng.tick()
+    eng.tick()
+    assert len(writes) == 1
+
+
+def test_disabled_writes_flat_config(tmp_path):
+    eng, apo = make(tmp_path)
+    eng.enabled = False
+    eng.tick()
+    assert (apo / "eq-auto.txt").read_text() == "Preamp: 0.0 dB\n"
+
+
+def test_bypass_removes_correction_and_profile(tmp_path):
+    eng, apo = make(tmp_path)
+    eng.set_correction([Band("PK", 60, -8.8, 0.53)], "online")
+    eng.bypass = True
+    eng.tick()
+    assert "Filter" not in (apo / "eq-auto.txt").read_text()
+
+
+def test_missing_apo_dir_sets_error_not_exception(tmp_path):
+    eng, _ = make(tmp_path, with_apo=False)
+    status = eng.tick()
+    assert status.error and "Equalizer APO" in status.error
+
+
+def test_preamp_in_written_config_prevents_clipping(tmp_path):
+    eng, apo = make(tmp_path)
+    eng.set_correction([Band("LSC", 105, 10.1, 0.70)], "online")
+    eng.tick()
+    text = (apo / "eq-auto.txt").read_text()
+    bands = parse_parametric(text)
+    preamp = float(text.splitlines()[0].split()[1])
+    assert preamp == round(compute_preamp(bands), 1)
+    assert (response_db(bands, np.geomspace(20, 20000, 2048)) + preamp).max() <= 0.05

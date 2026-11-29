@@ -1,0 +1,83 @@
+import time
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Literal
+
+from eq_auto.apo import compute_preamp, ensure_include, render_config, write_atomic
+from eq_auto.detector import Switcher, pick_rule, sounding_apps
+from eq_auto.models import Band
+from eq_auto.profiles import compose
+from eq_auto.store import Store
+
+
+@dataclass
+class Status:
+    active_app: str | None
+    profile: str | None
+    correction: Literal["online", "cache", "none"]
+    error: str | None
+    last_change: float | None
+
+
+def _describe(err: OSError, apo_dir: Path) -> str:
+    if isinstance(err, FileNotFoundError):
+        return f"Equalizer APO wurde nicht gefunden ({apo_dir}). Bitte zuerst installieren."
+    if isinstance(err, PermissionError):
+        return f"Keine Schreibrechte auf den Equalizer-APO-Ordner ({apo_dir})."
+    return f"Equalizer APO konnte nicht geschrieben werden: {err}"
+
+
+class Engine:
+    def __init__(self, store: Store, apo_dir: Path, detect=sounding_apps, clock=time.monotonic):
+        self.store = store
+        self.apo_dir = Path(apo_dir)
+        self.detect = detect
+        self.clock = clock
+        self.enabled = True
+        self.bypass = False
+        self._correction: list[Band] = []
+        self._source = "none"
+        self._switcher = Switcher(store.settings.stable_seconds, clock)
+        self._last_text: str | None = None
+        self._last_change: float | None = None
+        self._include_ok = False
+        self._error: str | None = None
+        self._try_include()
+
+    def _try_include(self) -> None:
+        try:
+            ensure_include(self.apo_dir / "config.txt")
+        except OSError as err:
+            self._error = _describe(err, self.apo_dir)
+        else:
+            self._include_ok, self._error = True, None
+
+    def set_correction(self, bands: list[Band], source: str) -> None:
+        self._correction, self._source = list(bands), source
+
+    def tick(self) -> Status:
+        settings = self.store.settings
+        self._switcher.stable_seconds = settings.stable_seconds
+        current = self._switcher.update(pick_rule(self.detect(), self.store.rules, settings.default_profile))
+        exe, profile = current if current else ("*", settings.default_profile)
+        bands = []
+        if self.enabled:
+            bands = compose(
+                self._correction,
+                self.store.profiles.get(profile, []),
+                self.store.adjust.get(exe, []),
+                self.bypass,
+            )
+        text = render_config(bands, compute_preamp(bands))
+        if not self._include_ok:
+            self._try_include()
+        if self._include_ok and text != self._last_text:
+            try:
+                write_atomic(self.apo_dir / "eq-auto.txt", text)
+            except OSError as err:
+                self._error = _describe(err, self.apo_dir)
+            else:
+                self._last_text, self._last_change, self._error = text, self.clock(), None
+        return Status(
+            exe if exe != "*" else None, profile, self._source, self._error, self._last_change
+        )
