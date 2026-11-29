@@ -4,6 +4,7 @@ from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (
     QFileDialog,
     QHBoxLayout,
+    QHeaderView,
     QInputDialog,
     QLabel,
     QListWidget,
@@ -29,10 +30,13 @@ class ProfilesPage(QWidget):
         self.store = store
         title = QLabel("Profile")
         title.setObjectName("title")
+        subtitle = QLabel("Ein Profil ist eine Reihe von Reglern, die auf die Korrektur des Kopfhörers draufkommt.")
+        subtitle.setObjectName("muted")
         self.list = QListWidget()
         self.table = QTableWidget(0, 4)
         self.table.setHorizontalHeaderLabels(["Typ", "Frequenz (Hz)", "Gain (dB)", "Q"])
-        self.table.horizontalHeader().setStretchLastSection(True)
+        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        self.table.verticalHeader().hide()
         self.hint = QLabel("Typ: PK (Glocke), LSC (Bass-Regler), HSC (Höhen-Regler)")
         self.hint.setObjectName("muted")
 
@@ -58,7 +62,10 @@ class ProfilesPage(QWidget):
         body.addLayout(left, 1)
         body.addLayout(right, 3)
         root = QVBoxLayout(self)
+        root.setContentsMargins(28, 24, 28, 20)
+        root.setSpacing(12)
         root.addWidget(title)
+        root.addWidget(subtitle)
         root.addLayout(body)
         self._reload_list()
         self.list.currentRowChanged.connect(lambda _: self._show_bands())

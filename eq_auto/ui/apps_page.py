@@ -1,10 +1,9 @@
 import math
 
 import numpy as np
-from PySide6.QtCore import QLineF, Qt, Signal
+from PySide6.QtCore import QLineF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (
-    QCheckBox,
     QComboBox,
     QDialog,
     QDialogButtonBox,
@@ -13,21 +12,33 @@ from PySide6.QtWidgets import (
     QLabel,
     QPushButton,
     QScrollArea,
+    QSlider,
     QSpinBox,
     QVBoxLayout,
     QWidget,
 )
 
-from eq_auto.apo import response_db
+from eq_auto.apo import compute_preamp, response_db
 from eq_auto.engine import Engine, Status
 from eq_auto.games import classify
 from eq_auto.models import AppRule
 from eq_auto.profiles import compose
 from eq_auto.store import Store
 from eq_auto.ui import theme
+from eq_auto.ui.widgets import Switch
 
 # Kategorie -> (Profil, Prioritaet). Spiel 3 vor Sprache 2 vor Musik 1.
-CATEGORY_DEFAULTS = {"Shooter": ("Shooter", 3), "Strategie": ("Neutral", 3), "Film": ("Film", 2)}
+CATEGORY_DEFAULTS = {
+    "Shooter": ("Shooter", 3),
+    "Strategie": ("Neutral", 3),
+    "Film": ("Film", 2),
+    "Sprache": ("Sprache", 2),
+    "Musik": ("Musik", 1),
+}
+IGNORED_APPS = {"eq-auto.exe"}  # das eigene Programm taucht nie in der Liste auf
+SOURCE_TEXT = {"online": "online", "cache": "gespeicherte Kopie", "none": "keine geladen"}
+VOLUME_STEPS_PER_DB = 2  # Regler in Schritten von 0,5 dB
+VOLUME_LIMIT_DB = 12
 
 
 def suggest_rule(exe: str, default_profile: str = "Neutral") -> AppRule:
@@ -46,38 +57,54 @@ def display_name(exe: str) -> str:
 class CurveWidget(QWidget):
     FREQS = np.geomspace(20, 20000, 240)
     RANGE_DB = 12
+    LABEL_H = 20
 
     def __init__(self):
         super().__init__()
-        self.setMinimumHeight(110)
+        self.setMinimumHeight(104)
         self._db = np.zeros(len(self.FREQS))
 
     def set_bands(self, bands) -> None:
         self._db = response_db(bands, self.FREQS)
         self.update()
 
+    @staticmethod
+    def _x(freq: float, width: float) -> float:
+        return math.log10(freq / 20) / 3 * width
+
     def paintEvent(self, _event) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
-        w, h = self.width(), self.height() - 18
+        w, h = self.width(), self.height() - self.LABEL_H
         mid, scale = h / 2, h / 2 / self.RANGE_DB
-        p.setPen(QPen(QColor(theme.GRID), 1, Qt.DashLine))
+        font = p.font()
+        font.setPixelSize(12)
+        p.setFont(font)
+        for freq, label in ((100, "100 Hz"), (1000, "1 kHz"), (10000, "10 kHz")):
+            x = self._x(freq, w)
+            p.setPen(QPen(QColor(theme.GRID), 1))
+            p.drawLine(QLineF(x, 0, x, h))
+            p.setPen(QColor(theme.MUTED))
+            p.drawText(QRectF(x - 32, h + 2, 64, self.LABEL_H - 2), Qt.AlignCenter, label)
+        p.setPen(QPen(QColor(theme.SWITCH_OFF), 1, Qt.DashLine))
         p.drawLine(QLineF(0, mid, w, mid))
+        p.setPen(QColor(theme.MUTED))
+        p.drawText(QRectF(w - 70, 0, 66, 16), Qt.AlignRight | Qt.AlignVCenter, "+12 dB")
+        p.drawText(QRectF(w - 70, h - 16, 66, 16), Qt.AlignRight | Qt.AlignVCenter, "−12 dB")
         path = QPainterPath()
         for i, db in enumerate(self._db):
             x = i / (len(self._db) - 1) * w
             y = mid - max(-self.RANGE_DB, min(self.RANGE_DB, float(db))) * scale
             path.moveTo(x, y) if i == 0 else path.lineTo(x, y)
+        area = QPainterPath(path)
+        area.lineTo(w, mid)
+        area.lineTo(0, mid)
+        area.closeSubpath()
+        fill = QColor(theme.ACCENT)
+        fill.setAlpha(36)
+        p.fillPath(area, fill)
         p.setPen(QPen(QColor(theme.ACCENT), 2.5))
         p.drawPath(path)
-        font = p.font()
-        font.setPixelSize(12)
-        p.setFont(font)
-        p.setPen(QColor(theme.MUTED))
-        base = self.height() - 4
-        p.drawText(4, base, "20 Hz")
-        p.drawText(int(w * math.log10(1000 / 20) / 3) - 16, base, "1 kHz")
-        p.drawText(int(w) - 48, base, "20 kHz")
 
 
 class AppRow(QFrame):
@@ -93,15 +120,17 @@ class AppRow(QFrame):
         self.exe = rule.exe
         icon = QLabel(display_name(rule.exe)[:1].upper())
         icon.setObjectName("icon")
-        icon.setFixedSize(34, 34)
+        icon.setFixedSize(38, 38)
         icon.setAlignment(Qt.AlignCenter)
         name = QLabel(display_name(rule.exe))
+        name.setObjectName("rowName")
         sub = QLabel(rule.category)
         sub.setObjectName("muted")
         self.live_label = QLabel("")
         self.live_label.setObjectName("live")
+        self.live_label.hide()
         text = QVBoxLayout()
-        text.setSpacing(0)
+        text.setSpacing(2)
         text.addWidget(name)
         line = QHBoxLayout()
         line.setSpacing(10)
@@ -112,12 +141,17 @@ class AppRow(QFrame):
         self.combo = QComboBox()
         self.combo.addItems(profiles if rule.profile in profiles else [*profiles, rule.profile])
         self.combo.setCurrentText(rule.profile)
+        self.combo.setToolTip("Profil für diese App")
         self.prio = QSpinBox()
         self.prio.setRange(1, 9)
         self.prio.setValue(rule.priority)
         self.prio.setPrefix("Prio ")
+        self.prio.setToolTip("Bei mehreren tönenden Apps gewinnt die höhere Zahl")
         remove = QPushButton("Entfernen")
+        remove.setObjectName("ghost")
         layout = QHBoxLayout(self)
+        layout.setContentsMargins(14, 10, 10, 10)
+        layout.setSpacing(12)
         layout.addWidget(icon)
         layout.addLayout(text, 1)
         layout.addWidget(self.prio)
@@ -126,6 +160,10 @@ class AppRow(QFrame):
         self.combo.currentTextChanged.connect(lambda t: self.profile_changed.emit(self.exe, t))
         self.prio.valueChanged.connect(lambda v: self.priority_changed.emit(self.exe, v))
         remove.clicked.connect(lambda: self.removed.emit(self.exe))
+
+    def set_live(self, live: bool) -> None:
+        self.live_label.setText("läuft gerade" if live else "")
+        self.live_label.setVisible(live)
 
     def set_selected(self, selected: bool) -> None:
         self.setProperty("selected", selected)
@@ -166,35 +204,85 @@ class AppsPage(QWidget):
         self.engine, self.store = engine, store
         self.rows: dict[str, AppRow] = {}
         self.selected: str | None = None
+        self._manual = False  # True, sobald der Nutzer selbst eine Zeile angeklickt hat
         self._status: Status | None = None
 
         title = QLabel("Meine Apps")
         title.setObjectName("title")
-        subtitle = QLabel("Profil pro Anwendung festlegen")
+        subtitle = QLabel("Jede App bekommt ihr eigenes Profil. EQ-Auto wechselt automatisch.")
         subtitle.setObjectName("muted")
         head = QVBoxLayout()
-        head.setSpacing(0)
+        head.setSpacing(2)
         head.addWidget(title)
         head.addWidget(subtitle)
         add = QPushButton("+ App")
+        add.setObjectName("primary")
         add.clicked.connect(self._add_app)
         top = QHBoxLayout()
         top.addLayout(head, 1)
-        top.addWidget(add)
+        top.addWidget(add, 0, Qt.AlignTop)
 
-        self.enable_toggle = QCheckBox("Auto-EQ aktiv")
+        # Hauptkarte: Ist-Zustand, Schalter und Live-Kurve
+        self.status_label = QLabel("")
+        self.status_label.setObjectName("heroTitle")
+        self.curve_title = QLabel("")
+        self.curve_title.setObjectName("muted")
+        self.enable_toggle = Switch("Auto-EQ aktiv")
         self.enable_toggle.setChecked(engine.enabled)
         self.enable_toggle.toggled.connect(lambda on: setattr(self.engine, "enabled", on))
-        self.status_label = QLabel("")
-        self.status_label.setObjectName("muted")
-        status = QFrame()
-        status.setObjectName("status")
-        status_row = QHBoxLayout(status)
-        status_row.addWidget(self.enable_toggle)
-        status_row.addWidget(self.status_label, 1)
+        titles = QVBoxLayout()
+        titles.setSpacing(2)
+        titles.addWidget(self.status_label)
+        titles.addWidget(self.curve_title)
+        hero_top = QHBoxLayout()
+        hero_top.addLayout(titles, 1)
+        hero_top.addWidget(self.enable_toggle, 0, Qt.AlignTop)
+        self.curve = CurveWidget()
+        self.correction_toggle = Switch("Korrektur an (Vorher/Nachher)")
+        self.correction_toggle.setChecked(not engine.bypass)
+        self.correction_toggle.toggled.connect(lambda on: setattr(self.engine, "bypass", not on))
+        self.curve_source = QLabel("")
+        self.curve_source.setObjectName("muted")
+        self.hotkey_label = QLabel("")
+        self.hotkey_label.setObjectName("muted")
+        notes = QVBoxLayout()
+        notes.setSpacing(0)
+        notes.addWidget(self.curve_source, 0, Qt.AlignRight)
+        notes.addWidget(self.hotkey_label, 0, Qt.AlignRight)
+        hero_foot = QHBoxLayout()
+        hero_foot.addWidget(self.correction_toggle)
+        hero_foot.addStretch()
+        hero_foot.addLayout(notes)
+        hero = QFrame()
+        hero.setObjectName("hero")
+        hero_layout = QVBoxLayout(hero)
+        hero_layout.setContentsMargins(18, 16, 18, 14)
+        hero_layout.addLayout(hero_top)
+        hero_layout.addWidget(self.curve)
+        hero_layout.addLayout(hero_foot)
 
+        # Liste und leerer Zustand
+        self.empty_state = QFrame()
+        self.empty_state.setObjectName("empty")
+        empty_title = QLabel("Noch keine Apps")
+        empty_title.setObjectName("cardTitle")
+        empty_text = QLabel(
+            "Spiele etwas ab. EQ-Auto erkennt jede App, die Ton ausgibt, trägt sie hier ein "
+            "und wählt ein passendes Profil. Danach änderst du es pro App."
+        )
+        empty_text.setObjectName("muted")
+        empty_text.setWordWrap(True)
+        empty_add = QPushButton("+ App von Hand")
+        empty_add.clicked.connect(self._add_app)
+        empty_layout = QVBoxLayout(self.empty_state)
+        empty_layout.setContentsMargins(18, 16, 18, 16)
+        empty_layout.addWidget(empty_title)
+        empty_layout.addWidget(empty_text)
+        empty_layout.addWidget(empty_add, 0, Qt.AlignLeft)
         self.rows_box = QVBoxLayout()
         self.rows_box.setSpacing(8)
+        self.rows_box.setContentsMargins(0, 0, 6, 0)
+        self.rows_box.addWidget(self.empty_state)
         self.rows_box.addStretch()
         holder = QWidget()
         holder.setLayout(self.rows_box)
@@ -202,35 +290,54 @@ class AppsPage(QWidget):
         scroll.setWidgetResizable(True)
         scroll.setWidget(holder)
 
-        self.curve_title = QLabel("")
-        self.curve_source = QLabel("")
-        self.curve_source.setObjectName("muted")
-        self.curve = CurveWidget()
-        self.correction_toggle = QCheckBox("Korrektur an (Vorher/Nachher)")
-        self.correction_toggle.setChecked(not engine.bypass)
-        self.correction_toggle.toggled.connect(lambda on: setattr(self.engine, "bypass", not on))
-        self.hotkey_label = QLabel("")
-        self.hotkey_label.setObjectName("muted")
-        card = QFrame()
-        card.setObjectName("card")
-        curve_head = QHBoxLayout()
-        curve_head.addWidget(self.curve_title, 1)
-        curve_head.addWidget(self.curve_source)
-        curve_foot = QHBoxLayout()
-        curve_foot.addWidget(self.correction_toggle, 1)
-        curve_foot.addWidget(self.hotkey_label)
-        card_layout = QVBoxLayout(card)
-        card_layout.addLayout(curve_head)
-        card_layout.addWidget(self.curve)
-        card_layout.addLayout(curve_foot)
+        # Lautstaerke
+        volume_title = QLabel("Lautstärke")
+        volume_title.setObjectName("cardTitle")
+        self.volume_label = QLabel("")
+        self.volume_label.setObjectName("value")
+        self.volume_slider = QSlider(Qt.Horizontal)
+        self.volume_slider.setRange(-VOLUME_LIMIT_DB * VOLUME_STEPS_PER_DB, VOLUME_LIMIT_DB * VOLUME_STEPS_PER_DB)
+        self.volume_slider.setPageStep(VOLUME_STEPS_PER_DB)
+        self.volume_slider.setValue(round(store.settings.volume_db * VOLUME_STEPS_PER_DB))
+        self.volume_slider.setToolTip("Hebt oder senkt den Gesamtpegel des EQs")
+        self.match_button = QPushButton("Wie ohne EQ")
+        self.match_button.setToolTip("Stellt so laut, wie es ohne EQ klingen würde")
+        self.match_button.clicked.connect(self._match_loudness)
+        hint = QLabel("0 dB ist der sichere Pegel. Nach rechts wird es lauter.")
+        hint.setObjectName("muted")
+        self.volume_warning = QLabel("Über dem sicheren Pegel: sehr laute Stellen können verzerren.")
+        self.volume_warning.setObjectName("warn")
+        volume_head = QHBoxLayout()
+        volume_head.addWidget(volume_title, 1)
+        volume_head.addWidget(self.volume_label)
+        volume_slider_row = QHBoxLayout()
+        volume_slider_row.setSpacing(14)
+        volume_slider_row.addWidget(self.volume_slider, 1)
+        volume_slider_row.addWidget(self.match_button)
+        volume_notes = QVBoxLayout()
+        volume_notes.setSpacing(0)
+        volume_notes.addWidget(hint)
+        volume_notes.addWidget(self.volume_warning)
+        volume = QFrame()
+        volume.setObjectName("card")
+        volume_layout = QVBoxLayout(volume)
+        volume_layout.setContentsMargins(18, 14, 18, 14)
+        volume_layout.addLayout(volume_head)
+        volume_layout.addLayout(volume_slider_row)
+        volume_layout.addLayout(volume_notes)
+        self._show_volume()
+        self.volume_slider.valueChanged.connect(self._volume_changed)
 
         root = QVBoxLayout(self)
+        root.setContentsMargins(28, 24, 28, 20)
+        root.setSpacing(14)
         root.addLayout(top)
-        root.addWidget(status)
+        root.addWidget(hero)
         root.addWidget(scroll, 1)
-        root.addWidget(card)
+        root.addWidget(volume)
         self.rebuild()
 
+    # --- Liste -----------------------------------------------------------
     def rebuild(self) -> None:
         for row in self.rows.values():
             row.setParent(None)
@@ -238,22 +345,24 @@ class AppsPage(QWidget):
         self.rows.clear()
         profiles = list(self.store.profiles)
         rules = sorted(self.store.rules.values(), key=lambda r: (-r.priority, r.exe))
-        for rule in rules:
+        for index, rule in enumerate(rules):
             row = AppRow(rule, profiles)
-            row.clicked.connect(self._select)
+            row.clicked.connect(lambda exe: self._select(exe, manual=True))
             row.profile_changed.connect(self._profile_changed)
             row.priority_changed.connect(self._priority_changed)
             row.removed.connect(self._remove)
             self.rows[rule.exe] = row
-            self.rows_box.insertWidget(self.rows_box.count() - 1, row)
+            self.rows_box.insertWidget(index + 1, row)
+        self.empty_state.setVisible(not self.rows)
         if self.selected not in self.rows:
             self.selected = next(iter(self.rows), None)
-        self._select(self.selected)
+        self._select(self.selected, manual=self._manual)
         if self._status:
             self.apply_status(self._status)
 
-    def _select(self, exe: str | None) -> None:
+    def _select(self, exe: str | None, manual: bool = False) -> None:
         self.selected = exe
+        self._manual = manual
         for key, row in self.rows.items():
             row.set_selected(key == exe)
         self._update_curve()
@@ -282,36 +391,74 @@ class AppsPage(QWidget):
             rule = suggest_rule(dialog.value(), self.store.settings.default_profile)
             self.store.rules[rule.exe] = rule
             self.store.save()
-            self.selected = rule.exe
+            self._select(rule.exe, manual=True)
             self.rebuild()
 
+    def _add_new_apps(self) -> bool:
+        """Tönende Apps ohne Regel eintragen. True, wenn die Liste neu aufgebaut wurde."""
+        new = [e for e in self.engine.sounding if e not in self.store.rules and e not in IGNORED_APPS]
+        for exe in new:
+            self.store.rules[exe] = suggest_rule(exe, self.store.settings.default_profile)
+        if new:
+            self.store.save()
+            self.rebuild()
+        return bool(new)
+
+    # --- Status und Kurve --------------------------------------------------
     def apply_status(self, status: Status) -> None:
         self._status = status
+        if self._add_new_apps():  # rebuild ruft apply_status erneut auf
+            return
+        if not self._manual and status.active_app in self.rows and self.selected != status.active_app:
+            self._select(status.active_app)
         for exe, row in self.rows.items():
-            row.live_label.setText("läuft gerade" if exe == status.active_app else "")
+            row.set_live(exe == status.active_app)
         if not self.engine.enabled:
-            text = "Pausiert, es wird kein EQ angewendet"
+            text = "Pausiert"
         elif status.active_app:
             text = f"{display_name(status.active_app)} → {status.profile}"
         else:
-            text = f"Kein Ton erkannt · Profil: {status.profile}"
+            text = "Wartet auf Ton"
         self.status_label.setText(text)
         self._update_curve()
 
-    def _update_curve(self) -> None:
+    def _composed(self, bypass: bool):
         rule = self.store.rules.get(self.selected or "")
-        source = {"online": "online", "cache": "gespeicherte Kopie", "none": "keine"}
-        self.curve_source.setText(f"Korrektur: G435 · {source[self.engine.correction_source]}")
-        self.hotkey_label.setText(f"Hotkey: {self.store.settings.hotkey}")
-        if rule is None:
-            self.curve_title.setText("Keine App ausgewählt")
-            self.curve.set_bands([])
-            return
-        self.curve_title.setText(f"Kurve: {display_name(rule.exe)} ({rule.profile})")
+        profile = rule.profile if rule else self.store.settings.default_profile
         bands = compose(
             self.engine.correction,
-            self.store.profiles.get(rule.profile, []),
-            self.store.adjust.get(rule.exe, []),
-            self.engine.bypass,
+            self.store.profiles.get(profile, []),
+            self.store.adjust.get(rule.exe if rule else "*", []),
+            bypass,
         )
+        return rule, profile, bands
+
+    def _update_curve(self) -> None:
+        rule, profile, bands = self._composed(self.engine.bypass)
+        active = self._status.active_app if self._status else None
+        if rule is None:
+            self.curve_title.setText(f"Kurve des Standardprofils ({profile})")
+        elif rule.exe == active:
+            self.curve_title.setText(f"Kurve von {display_name(rule.exe)} ({profile})")
+        else:
+            self.curve_title.setText(f"Vorschau: {display_name(rule.exe)} ({profile})")
+        headphone = self.store.headphones[self.store.active_headphone]["name"]
+        self.curve_source.setText(f"Korrektur: {headphone} · {SOURCE_TEXT[self.engine.correction_source]}")
+        self.hotkey_label.setText(f"Hotkey {self.store.settings.hotkey} schaltet Auto-EQ an und aus")
         self.curve.set_bands(bands if self.engine.enabled else [])
+
+    # --- Lautstaerke -------------------------------------------------------
+    def _show_volume(self) -> None:
+        db = self.volume_slider.value() / VOLUME_STEPS_PER_DB
+        self.volume_label.setText("0 dB" if db == 0 else f"{db:+.1f} dB")
+        self.volume_warning.setVisible(db > 0)
+
+    def _volume_changed(self, value: int) -> None:
+        self.store.settings.volume_db = value / VOLUME_STEPS_PER_DB
+        self.store.save()
+        self._show_volume()
+
+    def _match_loudness(self) -> None:
+        *_, bands = self._composed(False)
+        db = max(-VOLUME_LIMIT_DB, min(VOLUME_LIMIT_DB, -compute_preamp(bands)))
+        self.volume_slider.setValue(round(db * VOLUME_STEPS_PER_DB))

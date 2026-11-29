@@ -24,3 +24,4 @@ class Settings:
     default_profile: str = "Neutral"
     stable_seconds: float = 3.0
     autostart: bool = False
+    volume_db: float = 0.0  # Lautstaerke-Anpassung auf den sicheren Pegel, -12..+12 dB

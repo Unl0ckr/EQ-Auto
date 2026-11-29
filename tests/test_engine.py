@@ -76,3 +76,26 @@ def test_preamp_in_written_config_prevents_clipping(tmp_path):
     preamp = float(text.splitlines()[0].split()[1])
     assert preamp == round(compute_preamp(bands), 1)
     assert (response_db(bands, np.geomspace(20, 20000, 2048)) + preamp).max() <= 0.05
+
+
+def test_volume_offset_is_added_to_preamp(tmp_path):
+    eng, apo = make(tmp_path)
+    eng.set_correction([Band("LSC", 105, 10.1, 0.70)], "online")
+    eng.store.settings.volume_db = 3.0
+    eng.tick()
+    text = (apo / "eq-auto.txt").read_text()
+    assert float(text.splitlines()[0].split()[1]) == round(compute_preamp(parse_parametric(text)) + 3.0, 1)
+
+
+def test_volume_offset_ignored_when_eq_is_off(tmp_path):
+    eng, apo = make(tmp_path)
+    eng.store.settings.volume_db = 6.0
+    eng.enabled = False
+    eng.tick()
+    assert (apo / "eq-auto.txt").read_text() == "Preamp: 0.0 dB\n"
+
+
+def test_tick_exposes_sounding_apps(tmp_path):
+    eng, _ = make(tmp_path)
+    eng.tick()
+    assert eng.sounding == SOUNDING

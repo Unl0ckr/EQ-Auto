@@ -35,6 +35,7 @@ class Engine:
         self.clock = clock
         self.enabled = True
         self.bypass = False
+        self.sounding: dict[str, float] = {}
         self._correction: list[Band] = []
         self._source = "none"
         self._switcher = Switcher(store.settings.stable_seconds, clock)
@@ -66,7 +67,8 @@ class Engine:
     def tick(self) -> Status:
         settings = self.store.settings
         self._switcher.stable_seconds = settings.stable_seconds
-        current = self._switcher.update(pick_rule(self.detect(), self.store.rules, settings.default_profile))
+        self.sounding = self.detect()
+        current = self._switcher.update(pick_rule(self.sounding, self.store.rules, settings.default_profile))
         exe, profile = current if current else ("*", settings.default_profile)
         bands = []
         if self.enabled:
@@ -76,7 +78,8 @@ class Engine:
                 self.store.adjust.get(exe, []),
                 self.bypass,
             )
-        text = render_config(bands, compute_preamp(bands))
+        # Die Lautstaerke-Anpassung gilt nur, solange der EQ wirkt (aus/Vergleich = flach, 0 dB).
+        text = render_config(bands, compute_preamp(bands) + settings.volume_db if bands else 0.0)
         if not self._include_ok:
             self._try_include()
         if self._include_ok and text != self._last_text:

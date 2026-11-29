@@ -1,14 +1,19 @@
 import re
 
 import pytest
+from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
+from eq_auto.apo import compute_preamp
 from eq_auto.engine import Engine, Status
-from eq_auto.models import AppRule
+from eq_auto.models import AppRule, Band
+from eq_auto.profiles import TEMPLATES, compose
 from eq_auto.store import Store
 from eq_auto.ui.apps_page import suggest_rule
 from eq_auto.ui.app import MainWindow
 from eq_auto.ui.theme import STYLESHEET
+from eq_auto.ui.widgets import Switch
 
 
 @pytest.fixture(scope="session")
@@ -75,6 +80,58 @@ def test_error_status_shows_banner(setup):
     assert "Equalizer APO" in win.banner.text()
     win.apply_status(Status(None, None, "none", None, None))
     assert win.banner.isHidden()
+
+
+def test_volume_slider_updates_settings_and_saves(setup):
+    win, _, store, _, tmp_path = setup
+    win.apps_page.volume_slider.setValue(7)  # Schritte von 0,5 dB
+    assert store.settings.volume_db == 3.5
+    again = Store(tmp_path / "config.json")
+    again.load()
+    assert again.settings.volume_db == 3.5
+
+
+def test_volume_warning_only_above_safe_level(setup):
+    page = setup[0].apps_page
+    page.volume_slider.setValue(4)
+    assert not page.volume_warning.isHidden()
+    page.volume_slider.setValue(-4)
+    assert page.volume_warning.isHidden()
+
+
+def test_match_button_cancels_the_preamp_cut(setup):
+    win, engine, store, _, _ = setup
+    correction = [Band("PK", 1000, 3.0, 1.0)]
+    engine.set_correction(correction, "online")
+    win.apps_page.match_button.click()
+    expected = compute_preamp(compose(correction, TEMPLATES["Shooter"], []))
+    assert abs(store.settings.volume_db + expected) <= 0.25
+
+
+def test_unknown_sounding_app_is_added_with_suggested_profile(setup):
+    win, engine, store, sounding, _ = setup
+    sounding.update({"discord.exe": 0.3, "eq-auto.exe": 0.3})
+    win.apply_status(engine.tick())
+    assert store.rules["discord.exe"].profile == "Sprache"
+    assert store.rules["discord.exe"].priority == 2
+    assert "discord.exe" in win.apps_page.rows
+    assert "eq-auto.exe" not in store.rules  # das eigene Programm zählt nicht
+
+
+def test_empty_state_shows_only_without_apps(setup):
+    win, _, store, _, _ = setup
+    assert win.apps_page.empty_state.isHidden()
+    store.rules.clear()
+    win.apps_page.rebuild()
+    assert not win.apps_page.empty_state.isHidden()
+
+
+def test_switch_toggles_on_space_key(qapp):
+    switch = Switch("Test")
+    QTest.keyClick(switch, Qt.Key_Space)
+    assert switch.isChecked()
+    QTest.keyClick(switch, Qt.Key_Space)
+    assert not switch.isChecked()
 
 
 def test_suggest_rule_uses_game_category():

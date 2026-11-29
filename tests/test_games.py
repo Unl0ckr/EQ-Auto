@@ -10,5 +10,10 @@ def test_classify_user_list_wins():
     assert classify("valorant.exe", {"valorant.exe": "Film"}) == "Film"
 
 
+def test_classify_music_and_voice_apps():
+    assert classify("Spotify.exe") == "Musik"
+    assert classify("discord.exe") == "Sprache"
+
+
 def test_classify_unknown_is_none():
     assert classify("notepad.exe") is None

@@ -14,8 +14,10 @@ def test_store_roundtrip(tmp_path):
     s.rules["valorant.exe"] = AppRule("valorant.exe", "Shooter", 3, "Shooter")
     s.profiles["Eigen"] = [Band("PK", 1000, 2.0, 1.0)]
     s.settings.hotkey = "Ctrl+Alt+F"
+    s.settings.volume_db = 4.5
     s.save()
     t = make(tmp_path)
+    assert t.settings.volume_db == 4.5
     assert t.rules == s.rules
     assert t.profiles["Eigen"] == [Band("PK", 1000, 2.0, 1.0)]
     assert t.settings.hotkey == "Ctrl+Alt+F"

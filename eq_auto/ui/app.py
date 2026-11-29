@@ -2,7 +2,7 @@ import os
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QTimer, Signal
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QColor, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import (
     QApplication,
@@ -65,7 +65,8 @@ class MainWindow(QMainWindow):
         self.engine, self.store = engine, store
         self.setWindowTitle("EQ-Auto")
         self.setWindowIcon(make_icon())
-        self.resize(900, 640)
+        self.resize(1000, 720)
+        self.setMinimumSize(820, 600)
         self._quitting = False
         self.tray: QSystemTrayIcon | None = None
         self.listener: HotkeyListener | None = None
@@ -84,9 +85,15 @@ class MainWindow(QMainWindow):
 
         stack = QStackedWidget()
         side = QVBoxLayout()
-        logo = QLabel("● EQ-Auto")
+        logo_icon = QLabel()
+        logo_icon.setPixmap(make_icon().pixmap(26, 26))
+        logo = QLabel("EQ-Auto")
         logo.setObjectName("logo")
-        side.addWidget(logo)
+        brand = QHBoxLayout()
+        brand.setContentsMargins(6, 4, 0, 16)
+        brand.addWidget(logo_icon)
+        brand.addWidget(logo, 1)
+        side.addLayout(brand)
         group = QButtonGroup(self)
         for index, (label, page) in enumerate(
             (("Apps", self.apps_page), ("Kopfhörer", self.headphone_page),
@@ -96,6 +103,7 @@ class MainWindow(QMainWindow):
             button = QPushButton(label)
             button.setObjectName("nav")
             button.setCheckable(True)
+            button.setFocusPolicy(Qt.TabFocus)  # Fokusrahmen nur per Tastatur
             button.setChecked(index == 0)
             group.addButton(button, index)
             side.addWidget(button)
@@ -103,7 +111,8 @@ class MainWindow(QMainWindow):
         side.addStretch()
         sidebar = QFrame()
         sidebar.setObjectName("sidebar")
-        sidebar.setFixedWidth(170)
+        sidebar.setFixedWidth(196)
+        side.setContentsMargins(12, 16, 12, 16)
         sidebar.setLayout(side)
 
         content = QVBoxLayout()
@@ -202,6 +211,7 @@ class MainWindow(QMainWindow):
 
 def main() -> int:
     app = QApplication(sys.argv)
+    theme.ensure_arrow()
     app.setStyleSheet(theme.STYLESHEET)
     app.setQuitOnLastWindowClosed(False)
     appdata = Path(os.environ.get("APPDATA", str(Path.home()))) / "EQ-Auto"

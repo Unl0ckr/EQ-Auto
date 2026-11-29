@@ -1,10 +1,11 @@
 from typing import Callable
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QCheckBox,
     QComboBox,
     QDoubleSpinBox,
-    QFormLayout,
+    QFrame,
+    QHBoxLayout,
     QLabel,
     QLineEdit,
     QPushButton,
@@ -13,6 +14,23 @@ from PySide6.QtWidgets import (
 )
 
 from eq_auto.store import Store
+from eq_auto.ui.widgets import Switch
+
+
+def _card(title: str, text: str) -> tuple[QFrame, QVBoxLayout]:
+    card = QFrame()
+    card.setObjectName("card")
+    layout = QVBoxLayout(card)
+    layout.setContentsMargins(18, 16, 18, 16)
+    layout.setSpacing(8)
+    heading = QLabel(title)
+    heading.setObjectName("cardTitle")
+    note = QLabel(text)
+    note.setObjectName("muted")
+    note.setWordWrap(True)
+    layout.addWidget(heading)
+    layout.addWidget(note)
+    return card, layout
 
 
 class SettingsPage(QWidget):
@@ -27,11 +45,22 @@ class SettingsPage(QWidget):
         s = store.settings
         title = QLabel("Einstellungen")
         title.setObjectName("title")
+
+        hotkey_card, hotkey_layout = _card("Hotkey", "Schaltet Auto-EQ an und aus, auch während eines Spiels.")
         self.hotkey = QLineEdit(s.hotkey)
         apply = QPushButton("Übernehmen")
         apply.clicked.connect(self._set_hotkey)
-        self.hotkey_hint = QLabel("Auto-EQ an/aus, z. B. Strg+Alt+E")
+        self.hotkey_hint = QLabel("Zum Beispiel Strg+Alt+E")
         self.hotkey_hint.setObjectName("muted")
+        row = QHBoxLayout()
+        row.addWidget(self.hotkey, 1)
+        row.addWidget(apply)
+        hotkey_layout.addLayout(row)
+        hotkey_layout.addWidget(self.hotkey_hint)
+
+        switch_card, switch_layout = _card(
+            "Wechsel", "Ein neues Profil gilt erst, wenn die App so lange stabil Ton ausgibt. So springt nichts hin und her."
+        )
         self.default_profile = QComboBox()
         self.refresh_profiles()
         self.default_profile.currentTextChanged.connect(self._set_default)
@@ -41,19 +70,24 @@ class SettingsPage(QWidget):
         self.stable.setSuffix(" s")
         self.stable.setValue(s.stable_seconds)
         self.stable.valueChanged.connect(self._set_stable)
-        self.autostart = QCheckBox("Mit Windows starten")
+        for label, widget in (("Wartezeit", self.stable), ("Profil für unbekannte Apps", self.default_profile)):
+            line = QHBoxLayout()
+            line.addWidget(QLabel(label), 1)
+            line.addWidget(widget)
+            switch_layout.addLayout(line)
+
+        start_card, start_layout = _card("Start", "EQ-Auto startet im Tray, sobald du dich bei Windows anmeldest.")
+        self.autostart = Switch("Mit Windows starten")
         self.autostart.setChecked(s.autostart)
         self.autostart.toggled.connect(self._set_autostart)
-        form = QFormLayout()
-        form.addRow("Hotkey", self.hotkey)
-        form.addRow("", apply)
-        form.addRow("", self.hotkey_hint)
-        form.addRow("Standardprofil", self.default_profile)
-        form.addRow("Wartezeit beim Wechsel", self.stable)
-        form.addRow("", self.autostart)
+        start_layout.addWidget(self.autostart, 0, Qt.AlignLeft)
+
         root = QVBoxLayout(self)
+        root.setContentsMargins(28, 24, 28, 20)
+        root.setSpacing(14)
         root.addWidget(title)
-        root.addLayout(form)
+        for card in (hotkey_card, switch_card, start_card):
+            root.addWidget(card)
         root.addStretch()
 
     def refresh_profiles(self) -> None:
