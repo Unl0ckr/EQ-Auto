@@ -1,0 +1,9 @@
+[project]
+name = "eq-auto"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = ["PySide6-Essentials", "pycaw", "pywin32", "psutil", "numpy"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
