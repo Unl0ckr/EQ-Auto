@@ -9,6 +9,22 @@ TEMPLATES: dict[str, list[Band]] = {
 }
 
 
+# Klangregler pro App: Art, Frequenz und Q der drei Baender (Bass, Mitten, Hoehen).
+TONE = (("LSC", 100, 0.7), ("PK", 1000, 0.8), ("HSC", 8000, 0.7))
+
+
+def tone_bands(bass: float, mid: float, treble: float) -> list[Band]:
+    gains = (bass, mid, treble)
+    return [Band(kind, fc, gain, q) for (kind, fc, q), gain in zip(TONE, gains) if gain]
+
+
+def read_tone(bands: list[Band]) -> tuple[float, float, float]:
+    gains = []
+    for kind, fc, _ in TONE:
+        gains.append(next((b.gain for b in bands if (b.kind, b.fc) == (kind, fc)), 0))
+    return tuple(gains)
+
+
 def compose(
     correction: list[Band], profile: list[Band], adjust: list[Band], bypass: bool = False
 ) -> list[Band]:

@@ -25,3 +25,4 @@ class Settings:
     stable_seconds: float = 3.0
     autostart: bool = False
     volume_db: float = 0.0  # Lautstaerke-Anpassung auf den sicheren Pegel, -12..+12 dB
+    match_levels: bool = True  # alle Profile gleich laut (nur absenken, nie anheben)

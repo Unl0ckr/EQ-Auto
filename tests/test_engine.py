@@ -1,7 +1,7 @@
 import numpy as np
 
 from eq_auto import engine as engine_module
-from eq_auto.apo import compute_preamp, response_db
+from eq_auto.apo import compute_preamp, level_db, response_db
 from eq_auto.autoeq import parse_parametric
 from eq_auto.engine import Engine
 from eq_auto.models import AppRule, Band
@@ -82,6 +82,7 @@ def test_volume_offset_is_added_to_preamp(tmp_path):
     eng, apo = make(tmp_path)
     eng.set_correction([Band("LSC", 105, 10.1, 0.70)], "online")
     eng.store.settings.volume_db = 3.0
+    eng.store.settings.match_levels = False
     eng.tick()
     text = (apo / "eq-auto.txt").read_text()
     assert float(text.splitlines()[0].split()[1]) == round(compute_preamp(parse_parametric(text)) + 3.0, 1)
@@ -112,3 +113,36 @@ def test_tick_exposes_sounding_apps(tmp_path):
     eng, _ = make(tmp_path)
     eng.tick()
     assert eng.sounding == SOUNDING
+
+
+def _net_level(bands, preamp=None):
+    return level_db(bands) + (compute_preamp(bands) if preamp is None else preamp)
+
+
+def test_profiles_are_matched_in_level(tmp_path):
+    eng, apo = make(tmp_path)
+    correction = [Band("PK", 1000, 2.0, 1.0)]
+    eng.set_correction(correction, "online")
+    eng.tick()
+    text = (apo / "eq-auto.txt").read_text()
+    written = float(text.splitlines()[0].split()[1])
+    target = min(_net_level(correction + bands) for bands in eng.store.profiles.values())
+    assert abs(_net_level(parse_parametric(text), written) - target) <= 0.2
+
+
+def test_level_matching_only_lowers_never_adds_gain(tmp_path):
+    eng, apo = make(tmp_path)
+    eng.set_correction([Band("PK", 1000, 2.0, 1.0)], "online")
+    eng.tick()
+    text = (apo / "eq-auto.txt").read_text()
+    written = float(text.splitlines()[0].split()[1])
+    assert written <= compute_preamp(parse_parametric(text)) + 0.05
+
+
+def test_level_matching_can_be_switched_off(tmp_path):
+    eng, apo = make(tmp_path)
+    eng.set_correction([Band("PK", 1000, 2.0, 1.0)], "online")
+    eng.store.settings.match_levels = False
+    eng.tick()
+    text = (apo / "eq-auto.txt").read_text()
+    assert float(text.splitlines()[0].split()[1]) == round(compute_preamp(parse_parametric(text)), 1)

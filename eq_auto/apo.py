@@ -68,6 +68,12 @@ def compute_preamp(bands: list[Band], fs: int = 48000) -> float:
     return -math.ceil(peak * 10) / 10  # auf 0,1 dB abgerundet, damit die Ausgabe exakt stimmt
 
 
+def level_db(bands: list[Band], fs: int = 48000) -> float:
+    """Mittlerer Pegel unter rosa Rauschen (gleiche Energie je Oktave) in dB, Naeherung fuer die Lautheit."""
+    power = 10 ** (response_db(bands, np.geomspace(50, 12000, 512), fs) / 10)
+    return float(10 * np.log10(power.mean()))
+
+
 def render_config(bands: list[Band], preamp: float) -> str:
     lines = [f"Preamp: {preamp:.1f} dB"]
     for i, b in enumerate(bands, 1):

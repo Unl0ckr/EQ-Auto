@@ -75,6 +75,11 @@ class SettingsPage(QWidget):
             line.addWidget(QLabel(label), 1)
             line.addWidget(widget)
             switch_layout.addLayout(line)
+        self.match_levels = Switch("Alle Profile gleich laut")
+        self.match_levels.setToolTip("Senkt lautere Profile auf den Pegel des leisesten. Hebt nie an.")
+        self.match_levels.setChecked(s.match_levels)
+        self.match_levels.toggled.connect(self._set_match_levels)
+        switch_layout.addWidget(self.match_levels, 0, Qt.AlignLeft)
 
         start_card, start_layout = _card("Start", "EQ-Auto startet im Tray, sobald du dich bei Windows anmeldest.")
         self.autostart = Switch("Mit Windows starten")
@@ -112,6 +117,10 @@ class SettingsPage(QWidget):
 
     def _set_stable(self, value: float) -> None:
         self.store.settings.stable_seconds = value
+        self.store.save()
+
+    def _set_match_levels(self, on: bool) -> None:
+        self.store.settings.match_levels = on
         self.store.save()
 
     def _set_autostart(self, on: bool) -> None:

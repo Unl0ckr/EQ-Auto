@@ -23,7 +23,7 @@ from eq_auto.engine import Engine, Status
 from eq_auto.detector import exe_path
 from eq_auto.games import classify, is_game_path
 from eq_auto.models import AppRule
-from eq_auto.profiles import compose
+from eq_auto.profiles import compose, read_tone, tone_bands
 from eq_auto.store import Store
 from eq_auto.ui import theme
 from eq_auto.ui.widgets import Switch
@@ -248,6 +248,28 @@ class AppsPage(QWidget):
         hero_top.addLayout(titles, 1)
         hero_top.addWidget(self.enable_toggle, 0, Qt.AlignTop)
         self.curve = CurveWidget()
+        self.tone_title = QLabel("")
+        self.tone_title.setObjectName("muted")
+        self.tone_sliders: dict[str, QSlider] = {}
+        self.tone_values: dict[str, QLabel] = {}
+        tone_row = QHBoxLayout()
+        tone_row.setSpacing(10)
+        tone_row.addWidget(self.tone_title, 1)
+        for key, label in (("bass", "Bass"), ("mid", "Mitten"), ("treble", "Höhen")):
+            name = QLabel(label)
+            name.setObjectName("muted")
+            slider = QSlider(Qt.Horizontal)
+            slider.setRange(-12, 12)  # Schritte von 0,5 dB, also ±6 dB
+            slider.setPageStep(2)
+            slider.setFixedWidth(110)
+            slider.setToolTip(f"{label} für die gewählte App, ±6 dB")
+            value = QLabel("0")
+            value.setObjectName("muted")
+            value.setMinimumWidth(36)
+            slider.valueChanged.connect(self._tone_changed)
+            self.tone_sliders[key], self.tone_values[key] = slider, value
+            for widget in (name, slider, value):
+                tone_row.addWidget(widget)
         self.correction_toggle = Switch("Korrektur an (Vorher/Nachher)")
         self.correction_toggle.setChecked(not engine.bypass)
         self.correction_toggle.toggled.connect(lambda on: setattr(self.engine, "bypass", not on))
@@ -269,6 +291,7 @@ class AppsPage(QWidget):
         hero_layout.setContentsMargins(18, 16, 18, 14)
         hero_layout.addLayout(hero_top)
         hero_layout.addWidget(self.curve)
+        hero_layout.addLayout(tone_row)
         hero_layout.addLayout(hero_foot)
 
         # Liste und leerer Zustand
@@ -375,6 +398,7 @@ class AppsPage(QWidget):
         self._manual = manual
         for key, row in self.rows.items():
             row.set_selected(key == exe)
+        self._load_tone()
         self._update_curve()
 
     def _profile_changed(self, exe: str, profile: str) -> None:
@@ -414,6 +438,36 @@ class AppsPage(QWidget):
             self.store.save()
             self.rebuild()
         return bool(new)
+
+    # --- Klangregler (Anpassung pro App) -------------------------------------
+    def _load_tone(self) -> None:
+        rule = self.store.rules.get(self.selected or "")
+        gains = read_tone(self.store.adjust.get(rule.exe, [])) if rule else (0, 0, 0)
+        self.tone_title.setText(f"Feinabstimmung: {display_name(rule.exe)}" if rule else "Feinabstimmung")
+        for slider, gain in zip(self.tone_sliders.values(), gains):
+            slider.blockSignals(True)
+            slider.setValue(round(gain * 2))
+            slider.setEnabled(rule is not None)
+            slider.blockSignals(False)
+        self._show_tone()
+
+    def _show_tone(self) -> None:
+        for key, slider in self.tone_sliders.items():
+            db = slider.value() / 2
+            self.tone_values[key].setText("0" if db == 0 else f"{db:+.1f}")
+
+    def _tone_changed(self) -> None:
+        rule = self.store.rules.get(self.selected or "")
+        if rule is None:
+            return
+        bands = tone_bands(*(s.value() / 2 for s in self.tone_sliders.values()))
+        if bands:
+            self.store.adjust[rule.exe] = bands
+        else:
+            self.store.adjust.pop(rule.exe, None)
+        self.store.save()
+        self._show_tone()
+        self._update_curve()
 
     # --- Status und Kurve --------------------------------------------------
     def apply_status(self, status: Status) -> None:
@@ -471,5 +525,5 @@ class AppsPage(QWidget):
 
     def _match_loudness(self) -> None:
         *_, bands = self._composed(False)
-        db = max(-VOLUME_LIMIT_DB, min(VOLUME_LIMIT_DB, -compute_preamp(bands)))
+        db = max(-VOLUME_LIMIT_DB, min(VOLUME_LIMIT_DB, -(compute_preamp(bands) + self.engine.level_offset(bands))))
         self.volume_slider.setValue(round(db * VOLUME_STEPS_PER_DB))

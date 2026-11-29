@@ -3,7 +3,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-from eq_auto.apo import compute_preamp, ensure_include, render_config, write_atomic
+from eq_auto.apo import compute_preamp, ensure_include, level_db, render_config, write_atomic
+
+MATCH_FLOOR_DB = -6.0
 from eq_auto.detector import Switcher, pick_rule, sounding_apps
 from eq_auto.models import Band
 from eq_auto.profiles import compose
@@ -37,6 +39,7 @@ class Engine:
         self.bypass = False
         self.sounding: dict[str, float] = {}
         self._correction: list[Band] = []
+        self._levels: dict[tuple, float] = {}
         self._source = "none"
         self._switcher = Switcher(store.settings.stable_seconds, clock)
         self._last_text: str | None = None
@@ -60,6 +63,23 @@ class Engine:
     @property
     def correction_source(self) -> str:
         return self._source
+
+    def _net_level(self, bands: list[Band]) -> float:
+        """Lautheit nach dem Schutz-Preamp. Ergebnisse werden gemerkt, weil jeder Tick sie braucht."""
+        key = tuple(bands)
+        if key not in self._levels:
+            if len(self._levels) > 256:
+                self._levels.clear()
+            self._levels[key] = level_db(bands) + compute_preamp(bands)
+        return self._levels[key]
+
+    def level_offset(self, bands: list[Band]) -> float:
+        """Senkt lautere Profile auf den Pegel des leisesten Profils (0 bis -6 dB, nie eine Anhebung)."""
+        if not self.store.settings.match_levels or not bands:
+            return 0.0
+        profiles = list(self.store.profiles.values()) or [[]]
+        target = min(self._net_level(compose(self._correction, p, [])) for p in profiles)
+        return max(MATCH_FLOOR_DB, min(0.0, target - self._net_level(bands)))
 
     def shutdown(self) -> None:
         """Beim Beenden: flachen EQ schreiben, damit nichts haengen bleibt."""
@@ -86,7 +106,8 @@ class Engine:
                 self.bypass,
             )
         # Die Lautstaerke-Anpassung gilt nur, solange der EQ wirkt (aus/Vergleich = flach, 0 dB).
-        text = render_config(bands, compute_preamp(bands) + settings.volume_db if bands else 0.0)
+        preamp = compute_preamp(bands) + self.level_offset(bands) + settings.volume_db if bands else 0.0
+        text = render_config(bands, preamp)
         if not self._include_ok:
             self._try_include()
         if self._include_ok and text != self._last_text:

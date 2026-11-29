@@ -109,7 +109,8 @@ def test_match_button_cancels_the_preamp_cut(setup):
     correction = [Band("PK", 1000, 3.0, 1.0)]
     engine.set_correction(correction, "online")
     win.apps_page.match_button.click()
-    expected = compute_preamp(compose(correction, TEMPLATES["Shooter"], []))
+    bands = compose(correction, TEMPLATES["Shooter"], [])
+    expected = compute_preamp(bands) + engine.level_offset(bands)
     assert abs(store.settings.volume_db + expected) <= 0.25
 
 
@@ -234,3 +235,32 @@ def test_profile_table_edit_saves_and_rejects_garbage(setup):
 
 def test_autostart_command_starts_minimized():
     assert "--minimized" in autostart_command()
+
+
+def test_match_levels_switch_updates_settings(setup):
+    win, _, store, *_ = setup
+    assert win.settings_page.match_levels.isChecked()
+    win.settings_page.match_levels.setChecked(False)
+    assert store.settings.match_levels is False
+
+
+def test_tone_slider_writes_adjust_for_selected_app_and_saves(setup):
+    win, _, store, _, tmp_path = setup
+    page = win.apps_page
+    page.tone_sliders["bass"].setValue(6)  # Schritte von 0,5 dB
+    assert store.adjust["valorant.exe"] == [Band("LSC", 100, 3.0, 0.7)]
+    again = Store(tmp_path / "config.json")
+    again.load()
+    assert again.adjust["valorant.exe"] == [Band("LSC", 100, 3.0, 0.7)]
+    page.tone_sliders["bass"].setValue(0)
+    assert "valorant.exe" not in store.adjust
+
+
+def test_tone_sliders_follow_the_selected_app(setup):
+    page = setup[0].apps_page
+    page.tone_sliders["treble"].setValue(-4)
+    page._select("spotify.exe", manual=True)
+    assert page.tone_sliders["treble"].value() == 0
+    assert "Spotify" in page.tone_title.text()
+    page._select("valorant.exe", manual=True)
+    assert page.tone_sliders["treble"].value() == -4
