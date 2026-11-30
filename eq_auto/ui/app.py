@@ -282,7 +282,12 @@ class MainWindow(QMainWindow):
 
 
 def main() -> int:
+    if sys.platform == "win32":  # eigene Kennung, sonst zeigt die Taskleiste das Python-Icon
+        import ctypes
+
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("EQ-Auto.App")
     app = QApplication(sys.argv)
+    app.setWindowIcon(make_icon())
     guard = InstanceGuard("EQ-Auto-single-instance")
     if not guard.is_primary:  # laeuft schon: das erste Fenster wurde benachrichtigt
         return 0

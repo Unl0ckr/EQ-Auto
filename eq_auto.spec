@@ -6,5 +6,5 @@ a = Analysis(
     excludes=["tkinter"],
 )
 pyz = PYZ(a.pure)
-exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="EQ-Auto", console=False)
+exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="EQ-Auto", console=False, icon="EQ-Auto.ico")
 coll = COLLECT(exe, a.binaries, a.datas, name="EQ-Auto")
